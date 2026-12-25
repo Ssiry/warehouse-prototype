@@ -1,0 +1,187 @@
+
+import type { SQLiteDatabase } from "expo-sqlite";
+
+export async function initializeDatabase(db: SQLiteDatabase) {
+  await db.execAsync("PRAGMA journal_mode = WAL;");
+  await db.execAsync("PRAGMA foreign_keys = ON;");
+
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS products (
+      id TEXT PRIMARY KEY NOT NULL,
+      name TEXT NOT NULL,
+      sku TEXT,
+      barcode TEXT,
+      category TEXT,
+      photo_uri TEXT,
+      photos_json TEXT NOT NULL DEFAULT '[]',
+      supplier_name TEXT NOT NULL DEFAULT '',
+      purchase_price REAL NOT NULL DEFAULT 0,
+      selling_price REAL NOT NULL DEFAULT 0,
+      unit TEXT NOT NULL DEFAULT 'pcs',
+      minimum_stock REAL NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    
+
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_products_sku
+      ON products(sku)
+      WHERE sku IS NOT NULL AND sku <> '';
+
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_products_barcode
+      ON products(barcode)
+      WHERE barcode IS NOT NULL AND barcode <> '';
+
+    CREATE TABLE IF NOT EXISTS categories (
+      id TEXT PRIMARY KEY NOT NULL,
+      name TEXT NOT NULL,
+      normalized_name TEXT NOT NULL UNIQUE,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS stock_movements (
+      id TEXT PRIMARY KEY NOT NULL,
+      product_id TEXT NOT NULL,
+      type TEXT NOT NULL CHECK(type IN ('IN', 'OUT', 'ADJUSTMENT')),
+      quantity REAL NOT NULL CHECK(quantity > 0),
+      note TEXT,
+      purchase_price REAL, 
+      selling_price REAL,      
+      created_at TEXT NOT NULL,
+      sync_status TEXT NOT NULL DEFAULT 'pending'
+        CHECK(sync_status IN ('pending', 'synced', 'failed')),
+      FOREIGN KEY(product_id) REFERENCES products(id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_movements_product_date
+      ON stock_movements(product_id, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS sync_queue (
+      id TEXT PRIMARY KEY NOT NULL,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      operation TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      retry_count INTEGER NOT NULL DEFAULT 0,
+      last_error TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY NOT NULL,
+      value TEXT
+    );
+  `);
+  // Safe migration: support multiple product photos.
+  const photoColumns = await db.getAllAsync<{ name: string }>(
+    "PRAGMA table_info(products)"
+  );
+
+  if (!photoColumns.some((column) => column.name === "photos_json")) {
+    await db.execAsync(`
+      ALTER TABLE products
+      ADD COLUMN photos_json TEXT NOT NULL DEFAULT '[]';
+    `);
+  }
+
+  // Preserve existing product photos in the new array structure.
+  const oldPhotos = await db.getAllAsync<{
+    id: string;
+    photo_uri: string | null;
+  }>(`
+    SELECT id, photo_uri
+    FROM products
+    WHERE photo_uri IS NOT NULL AND trim(photo_uri) <> ''
+  `);
+
+  for (const product of oldPhotos) {
+    const current = await db.getFirstAsync<{ photos_json: string }>(
+      "SELECT photos_json FROM products WHERE id = ?",
+      product.id
+    );
+
+    if (!current || current.photos_json === "[]") {
+      await db.runAsync(
+        "UPDATE products SET photos_json = ? WHERE id = ?",
+        JSON.stringify([product.photo_uri]),
+        product.id
+      );
+    }
+  }
+  // Safe migration for databases created before photo support.
+  const columns = await db.getAllAsync<{ name: string }>(
+    "PRAGMA table_info(products)"
+  );
+
+
+
+  if (!columns.some(column => column.name === "photo_uri")) {
+    await db.execAsync("ALTER TABLE products ADD COLUMN photo_uri TEXT;");
+  }
+
+  // Import existing product categories without deleting or replacing them.
+  await db.execAsync(`
+    INSERT OR IGNORE INTO categories (id, name, normalized_name, created_at)
+    SELECT
+      lower(hex(randomblob(16))),
+      trim(category),
+      lower(trim(category)),
+      datetime('now')
+    FROM products
+    WHERE category IS NOT NULL AND trim(category) <> ''
+    GROUP BY lower(trim(category));
+  `);
+  // Safe migration: product supplier and pricing.
+  const productColumns = await db.getAllAsync<{ name: string }>(
+    "PRAGMA table_info(products)"
+  );
+
+  if (!productColumns.some(column => column.name === "supplier_name")) {
+    await db.execAsync(
+      "ALTER TABLE products ADD COLUMN supplier_name TEXT NOT NULL DEFAULT '';"
+    );
+  }
+
+  if (!productColumns.some(column => column.name === "purchase_price")) {
+    await db.execAsync(
+      "ALTER TABLE products ADD COLUMN purchase_price REAL NOT NULL DEFAULT 0;"
+    );
+  }
+
+  if (!productColumns.some(column => column.name === "selling_price")) {
+    await db.execAsync(
+      "ALTER TABLE products ADD COLUMN selling_price REAL NOT NULL DEFAULT 0;"
+    );
+
+  }
+
+
+  // Safe migration: preserve prices on individual stock movements.
+  const movementColumns = await db.getAllAsync<{ name: string }>(
+    "PRAGMA table_info(stock_movements)"
+  );
+
+  if (!movementColumns.some(column => column.name === "purchase_price")) {
+    await db.execAsync(
+      "ALTER TABLE stock_movements ADD COLUMN purchase_price REAL;"
+    );
+  }
+
+  if (!movementColumns.some(column => column.name === "selling_price")) {
+    await db.execAsync(
+      "ALTER TABLE stock_movements ADD COLUMN selling_price REAL;"
+    );
+  }
+  // Safe migration: track whether stock adjustments increase or decrease stock.
+  if (!movementColumns.some(column => column.name === "adjustment_direction")) {
+    await db.execAsync(`
+      ALTER TABLE stock_movements
+      ADD COLUMN adjustment_direction INTEGER NOT NULL DEFAULT 1
+      CHECK(adjustment_direction IN (-1, 1));
+    `);
+  }
+
+}

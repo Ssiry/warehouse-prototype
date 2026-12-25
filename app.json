@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "Warehouse",
+    "slug": "warehouse-prototype",
+    "scheme": "warehouse",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-secure-store",
+      "expo-sharing"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.example.warehouse"
+    }
+  }
+}

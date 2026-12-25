@@ -1,0 +1,615 @@
+
+import type { SQLiteDatabase } from "expo-sqlite";
+
+export type Product = {
+  id: string;
+  name: string;
+  sku: string | null;
+  barcode: string | null;
+  category: string | null;
+  photo_uri: string | null;
+  photos_json: string;
+  supplier_name: string;
+  purchase_price: number;
+  selling_price: number;
+  unit: string;
+  minimum_stock: number;
+  is_active: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export function getProductPhotos(product: Product): string[] {
+  try {
+    const parsed = JSON.parse(product.photos_json || "[]");
+
+    if (Array.isArray(parsed)) {
+      return parsed.filter(
+        (photo): photo is string =>
+          typeof photo === "string" && photo.trim().length > 0
+      );
+    }
+  } catch {
+    // Fall back to the legacy photo field.
+  }
+
+  return product.photo_uri ? [product.photo_uri] : [];
+}
+
+export type Category = {
+  id: string;
+  name: string;
+  normalized_name: string;
+  created_at: string;
+};
+
+export type MovementWithProduct = {
+  id: string;
+  product_id: string;
+  type: "IN" | "OUT" | "ADJUSTMENT";
+  quantity: number;
+  note: string | null;
+  purchase_price: number | null;
+  selling_price: number | null;
+  created_at: string;
+  sync_status: string;
+  product_name: string;
+  adjustment_direction: number;
+};
+
+export type DashboardData = {
+  products: number;
+  totalUnits: number;
+  lowStock: number;
+  movementsToday: number;
+  recent: MovementWithProduct[];
+};
+
+const uid = () =>
+  "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
+    const r = Math.random() * 16 | 0;
+    return (c === "x" ? r : (r & 3 | 8)).toString(16);
+  });
+
+const now = () => new Date().toISOString();
+
+function normalizeCategory(name: string) {
+  return name.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+}
+
+// Generates a unique internal Code 128-compatible barcode value.
+// The database unique index remains the final duplicate safeguard.
+export async function generateBarcode(db: SQLiteDatabase): Promise<string> {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const timestamp = Date.now().toString(36).toUpperCase();
+    const random = Math.random().toString(36).slice(2, 7).toUpperCase();
+    const barcode = `WH${timestamp}${random}`;
+
+    const existing = await db.getFirstAsync<{ id: string }>(
+      "SELECT id FROM products WHERE barcode = ?",
+      barcode
+    );
+
+    if (!existing) return barcode;
+  }
+
+  throw new Error("Could not generate a unique barcode. Please try again.");
+}
+
+export async function listCategories(
+  db: SQLiteDatabase
+): Promise<Category[]> {
+  return db.getAllAsync<Category>(
+    "SELECT * FROM categories ORDER BY name COLLATE NOCASE"
+  );
+}
+
+export async function createCategory(
+  db: SQLiteDatabase,
+  name: string
+): Promise<Category> {
+  const cleanName = name.trim().replace(/\s+/g, " ");
+  const normalized = normalizeCategory(cleanName);
+
+  if (!cleanName) {
+    throw new Error("Category name is required.");
+  }
+
+  const existing = await db.getFirstAsync<Category>(
+    "SELECT * FROM categories WHERE normalized_name = ?",
+    normalized
+  );
+
+  if (existing) {
+    throw new Error("This category already exists. Please select it.");
+  }
+
+  const category: Category = {
+    id: uid(),
+    name: cleanName,
+    normalized_name: normalized,
+    created_at: now(),
+  };
+
+  await db.runAsync(
+    `INSERT INTO categories (id, name, normalized_name, created_at)
+     VALUES (?, ?, ?, ?)`,
+    category.id,
+    category.name,
+    category.normalized_name,
+    category.created_at
+  );
+
+  return category;
+}
+
+export async function listProducts(
+  db: SQLiteDatabase,
+  query = ""
+): Promise<Product[]> {
+  const q = `%${query.trim()}%`;
+
+  return db.getAllAsync<Product>(
+    `SELECT * FROM products WHERE is_active = 1
+     AND (? = '%%' OR name LIKE ? OR COALESCE(sku,'') LIKE ?
+     OR COALESCE(barcode,'') LIKE ? OR COALESCE(category,'') LIKE ?)
+     ORDER BY name COLLATE NOCASE`,
+    q, q, q, q, q
+  );
+}
+
+export async function getProduct(db: SQLiteDatabase, id: string) {
+  return db.getFirstAsync<Product>(
+    "SELECT * FROM products WHERE id = ?",
+    id
+  );
+}
+
+
+export async function saveProduct(
+  db: SQLiteDatabase,
+  input: {
+    id?: string;
+    name: string;
+    sku: string;
+    barcode: string;
+    category: string;
+    photo_uri?: string | null;
+    photos?: string[];
+    supplier_name?: string;
+    purchase_price?: number;
+    selling_price?: number;
+    initial_quantity?: number;
+    unit?: string;
+    minimum_stock: number;
+  }
+) {
+  const timestamp = now();
+  const id = input.id || uid();
+
+  const purchasePrice = Number(input.purchase_price ?? 0);
+  const sellingPrice = Number(input.selling_price ?? 0);
+  const initialQuantity = Number(input.initial_quantity ?? 0);
+
+  if (!input.name.trim()) {
+    throw new Error("Product name is required.");
+  }
+
+  if (
+    !Number.isFinite(purchasePrice) ||
+    purchasePrice < 0 ||
+    !Number.isFinite(sellingPrice) ||
+    sellingPrice < 0
+  ) {
+    throw new Error("Product prices must be valid non-negative numbers.");
+  }
+
+  if (!Number.isFinite(initialQuantity) || initialQuantity < 0) {
+    throw new Error("Initial quantity must be a valid non-negative number.");
+  }
+
+  const existing = input.id ? await getProduct(db, input.id) : null;
+
+  if (input.id && !existing) {
+    throw new Error("Product not found.");
+  }
+
+  const categoryName = input.category.trim();
+
+  if (categoryName) {
+    const normalized = normalizeCategory(categoryName);
+
+    const category = await db.getFirstAsync<Category>(
+      "SELECT * FROM categories WHERE normalized_name = ?",
+      normalized
+    );
+
+    if (!category) {
+      throw new Error("Please select an existing category or create a new one.");
+    }
+  }
+
+  const barcode = input.barcode.trim() || await generateBarcode(db);
+
+  const duplicate = await db.getFirstAsync<{ id: string }>(
+    "SELECT id FROM products WHERE barcode = ? AND id <> ?",
+    barcode,
+    id
+  );
+
+  if (duplicate) {
+    throw new Error("This barcode is already assigned to another product.");
+  }
+
+  let photos: string[];
+
+  if (input.photos !== undefined) {
+    photos = input.photos.filter(
+      (photo) => typeof photo === "string" && photo.trim().length > 0
+    );
+  } else if (input.photo_uri !== undefined) {
+    // Backward compatibility with existing product forms.
+    photos = input.photo_uri ? [input.photo_uri] : [];
+  } else if (existing) {
+    photos = getProductPhotos(existing);
+  } else {
+    photos = [];
+  }
+
+  const photosJson = JSON.stringify(photos);
+  const primaryPhoto = photos[0] ?? null;
+
+  const productPayload = {
+    ...input,
+    id,
+    barcode,
+    supplier_name: input.supplier_name?.trim() ?? "",
+    purchase_price: purchasePrice,
+    selling_price: sellingPrice,
+    photo_uri: primaryPhoto,
+    photos_json: photosJson,
+    photos,
+    updated_at: timestamp,
+  };
+
+  await db.withTransactionAsync(async () => {
+    if (existing) {
+      await db.runAsync(
+        `UPDATE products SET
+          name=?, sku=?, barcode=?, category=?,
+          photo_uri=?, photos_json=?,
+          supplier_name=?, purchase_price=?, selling_price=?,
+          unit=?, minimum_stock=?, updated_at=?
+         WHERE id=?`,
+        input.name.trim(),
+        input.sku.trim() || null,
+        barcode,
+        categoryName || null,
+        primaryPhoto,
+        photosJson,
+        productPayload.supplier_name,
+        purchasePrice,
+        sellingPrice,
+        input.unit?.trim() || "pcs",
+        input.minimum_stock,
+        timestamp,
+        id
+      );
+
+      await enqueue(db, "product", id, "update", productPayload);
+    } else {
+      await db.runAsync(
+        `INSERT INTO products (
+          id, name, sku, barcode, category,
+          photo_uri, photos_json,
+          supplier_name, purchase_price, selling_price,
+          unit, minimum_stock, is_active, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+        id,
+        input.name.trim(),
+        input.sku.trim() || null,
+        barcode,
+        categoryName || null,
+        primaryPhoto,
+        photosJson,
+        productPayload.supplier_name,
+        purchasePrice,
+        sellingPrice,
+        input.unit?.trim() || "pcs",
+        input.minimum_stock,
+        timestamp,
+        timestamp
+      );
+
+      await enqueue(db, "product", id, "create", {
+        ...productPayload,
+        created_at: timestamp,
+      });
+
+      if (initialQuantity > 0) {
+        const movementId = uid();
+
+        const movementPayload = {
+          id: movementId,
+          product_id: id,
+          type: "IN" as const,
+          quantity: initialQuantity,
+          note: "رصيد افتتاحي",
+          purchase_price: purchasePrice,
+          selling_price: sellingPrice,
+          created_at: timestamp,
+        };
+
+        await db.runAsync(
+          `INSERT INTO stock_movements (
+            id, product_id, type, quantity, note,
+            purchase_price, selling_price, created_at
+          ) VALUES (?, ?, 'IN', ?, ?, ?, ?, ?)`,
+          movementId,
+          id,
+          initialQuantity,
+          "رصيد افتتاحي",
+          purchasePrice,
+          sellingPrice,
+          timestamp
+        );
+
+        await enqueue(
+          db,
+          "movement",
+          movementId,
+          "create",
+          movementPayload
+        );
+      }
+    }
+  });
+
+  return id;
+}
+
+export async function getStockByProduct(
+  db: SQLiteDatabase,
+  productId: string
+): Promise<number> {
+  const row = await db.getFirstAsync<{ stock: number }>(
+    `SELECT COALESCE(SUM(
+      CASE
+        WHEN type = 'IN' THEN quantity
+        WHEN type = 'OUT' THEN -quantity
+        WHEN type = 'ADJUSTMENT'
+          THEN quantity * COALESCE(adjustment_direction, 1)
+        ELSE 0
+      END
+    ), 0) AS stock
+    FROM stock_movements
+    WHERE product_id = ?`,
+    productId
+  );
+
+  return row?.stock ?? 0;
+}
+
+export async function setProductStock(
+  db: SQLiteDatabase,
+  productId: string,
+  targetQuantity: number
+) {
+  if (!Number.isFinite(targetQuantity) || targetQuantity < 0) {
+    throw new Error("Quantity must be zero or greater.");
+  }
+
+  await db.withTransactionAsync(async () => {
+    const product = await getProduct(db, productId);
+
+    if (!product || !product.is_active) {
+      throw new Error("Product is not available.");
+    }
+
+    const currentQuantity = await getStockByProduct(db, productId);
+    const difference = targetQuantity - currentQuantity;
+
+    if (Math.abs(difference) < 0.000001) return;
+
+    const direction = difference > 0 ? 1 : -1;
+    const quantity = Math.abs(difference);
+    const id = uid();
+    const timestamp = now();
+
+    const movementPayload = {
+      id,
+      product_id: productId,
+      type: "ADJUSTMENT" as const,
+      quantity,
+      adjustment_direction: direction,
+      note: direction === 1
+        ? "تسوية زيادة: تعديل الكمية"
+        : "تسوية نقص: تعديل الكمية",
+      purchase_price: product.purchase_price ?? 0,
+      selling_price: product.selling_price ?? 0,
+      created_at: timestamp,
+    };
+
+    await db.runAsync(
+      `INSERT INTO stock_movements (
+        id,
+        product_id,
+        type,
+        quantity,
+        note,
+        purchase_price,
+        selling_price,
+        adjustment_direction,
+        created_at
+      ) VALUES (?, ?, 'ADJUSTMENT', ?, ?, ?, ?, ?, ?)`,
+      id,
+      productId,
+      quantity,
+      movementPayload.note,
+      movementPayload.purchase_price,
+      movementPayload.selling_price,
+      direction,
+      timestamp
+    );
+
+    await enqueue(
+      db,
+      "movement",
+      id,
+      "create",
+      movementPayload
+    );
+  });
+}
+
+async function enqueue(
+  db: SQLiteDatabase,
+  entityType: string,
+  entityId: string,
+  operation: string,
+  payload: unknown
+) {
+  await db.runAsync(
+    `INSERT INTO sync_queue
+     (id, entity_type, entity_id, operation, payload, created_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    uid(),
+    entityType,
+    entityId,
+    operation,
+    JSON.stringify(payload),
+    now()
+  );
+}
+
+export async function createMovement(
+  db: SQLiteDatabase,
+  input: {
+    product_id: string;
+    type: "IN" | "OUT";
+    quantity: number;
+    note: string;
+  }
+) {
+  if (!Number.isFinite(input.quantity) || input.quantity <= 0) {
+    throw new Error("Quantity must be greater than zero.");
+  }
+
+  await db.withTransactionAsync(async () => {
+    const product = await getProduct(db, input.product_id);
+
+    if (!product || !product.is_active) {
+      throw new Error("Product is not available.");
+    }
+
+    const current = await getStockByProduct(db, input.product_id);
+
+    if (input.type === "OUT" && input.quantity > current) {
+      throw new Error(`Insufficient stock. Available: ${current}.`);
+    }
+
+    const id = uid();
+    const timestamp = now();
+
+    const purchasePrice = product.purchase_price ?? 0;
+    const sellingPrice = product.selling_price ?? 0;
+
+    const movementPayload = {
+      ...input,
+      id,
+      purchase_price: purchasePrice,
+      selling_price: sellingPrice,
+      created_at: timestamp,
+    };
+
+    await db.runAsync(
+      `INSERT INTO stock_movements (
+        id,
+        product_id,
+        type,
+        quantity,
+        note,
+        purchase_price,
+        selling_price,
+        created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      id,
+      input.product_id,
+      input.type,
+      input.quantity,
+      input.note || null,
+      purchasePrice,
+      sellingPrice,
+      timestamp
+    );
+
+    await enqueue(
+      db,
+      "movement",
+      id,
+      "create",
+      movementPayload
+    );
+  });
+}
+
+
+export async function listMovements(
+
+  db: SQLiteDatabase,
+  limit = 100
+): Promise<MovementWithProduct[]> {
+  return db.getAllAsync<MovementWithProduct>(
+    `SELECT m.*, p.name AS product_name
+     FROM stock_movements m
+     JOIN products p ON p.id = m.product_id
+     ORDER BY m.created_at DESC LIMIT ?`,
+    limit
+  );
+}
+
+export async function getDashboard(
+  db: SQLiteDatabase
+): Promise<DashboardData> {
+  const productRow = await db.getFirstAsync<{ count: number }>(
+    "SELECT COUNT(*) AS count FROM products WHERE is_active=1"
+  );
+
+  const stockRows = await db.getAllAsync<{
+    product_id: string;
+    stock: number;
+    minimum_stock: number;
+  }>(
+    `SELECT p.id AS product_id, p.minimum_stock,
+      COALESCE(SUM(
+        CASE
+          WHEN m.type='IN' THEN m.quantity
+          WHEN m.type='OUT' THEN -m.quantity
+          WHEN m.type='ADJUSTMENT' THEN m.quantity
+          ELSE 0
+        END
+      ), 0) AS stock
+     FROM products p
+     LEFT JOIN stock_movements m ON m.product_id=p.id
+     WHERE p.is_active=1
+     GROUP BY p.id`
+  );
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const todayCount = await db.getFirstAsync<{ count: number }>(
+    "SELECT COUNT(*) AS count FROM stock_movements WHERE created_at >= ?",
+    today.toISOString()
+  );
+
+  return {
+    products: productRow?.count ?? 0,
+    totalUnits: stockRows.reduce((sum, row) => sum + row.stock, 0),
+    lowStock: stockRows.filter(
+      row => row.stock <= row.minimum_stock
+    ).length,
+    movementsToday: todayCount?.count ?? 0,
+    recent: await listMovements(db, 5),
+  };
+}
