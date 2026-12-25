@@ -18,7 +18,7 @@ import {
   ChevronLeft,
   Printer,
   ChevronDown,
-
+  X,
 } from "lucide-react-native";
 import { useSQLiteContext } from "expo-sqlite";
 import {
@@ -28,7 +28,14 @@ import {
   getProductPhotos,
 } from "../../src/db/repository";
 
-import { colors } from "../../src/theme";
+import {
+  colors,
+  fonts,
+  spacing,
+  radius,
+  typography,
+  layout,
+} from "../../src/theme";
 import { Header } from "../../src/ui";
 
 type ProductWithStock = Product & { stock: number };
@@ -51,11 +58,15 @@ function ProductImageCarousel({ photos }: { photos: string[] }) {
         pagingEnabled
         showsHorizontalScrollIndicator={false}
         nestedScrollEnabled
+        directionalLockEnabled
         style={styles.photoScroll}
         onMomentumScrollEnd={(event) => {
           const offset = event.nativeEvent.contentOffset.x;
-          const index = Math.round(offset / 58);
-          setActiveIndex(Math.min(index, photos.length - 1));
+          const index = Math.round(offset / 64);
+
+          setActiveIndex(
+            Math.max(0, Math.min(index, photos.length - 1))
+          );
         }}
       >
         {photos.map((uri, index) => (
@@ -207,7 +218,9 @@ export default function ProductsScreen() {
               <Text style={styles.outStockLabel}>نفد المخزون</Text>
             ) : lowStock ? (
               <Text style={styles.lowStockLabel}>مخزون منخفض</Text>
-            ) : null}
+            ) : (
+              <Text style={styles.availableStockLabel}>متوفر</Text>
+            )}
           </View>
 
           <View style={styles.details}>
@@ -236,20 +249,28 @@ export default function ProductsScreen() {
 
         <View style={styles.actions}>
           <Pressable
-            style={styles.addStockButton}
+            style={({ pressed }) => [
+              styles.addStockButton,
+              pressed && styles.buttonPressed,
+            ]}
             onPress={() => openMovement(item.id, "IN")}
+            accessibilityRole="button"
+            accessibilityLabel={`إضافة مخزون إلى ${item.name}`}
           >
-            <Plus color="#fff" size={17} />
+            <Plus color={colors.white} size={17} />
             <Text style={styles.actionText}>إضافة للمخزون</Text>
           </Pressable>
 
           <Pressable
-            style={[
+            style={({ pressed }) => [
               styles.sellButton,
               item.stock <= 0 && styles.disabledButton,
+              pressed && item.stock > 0 && styles.buttonPressed,
             ]}
             onPress={() => openMovement(item.id, "OUT")}
             disabled={item.stock <= 0}
+            accessibilityRole="button"
+            accessibilityLabel={`بيع ${item.name}`}
           >
             <Text style={styles.actionText}>بيع</Text>
           </Pressable>
@@ -259,7 +280,15 @@ export default function ProductsScreen() {
   };
 
   return (
-    <View style={styles.page}>
+    <Pressable
+      style={styles.page}
+      onPress={() => {
+        if (categoryMenuOpen || stockMenuOpen) {
+          setCategoryMenuOpen(false);
+          setStockMenuOpen(false);
+        }
+      }}
+    >
       <View style={styles.top}>
         <Pressable
           style={styles.headerButton}
@@ -285,7 +314,7 @@ export default function ProductsScreen() {
       </View>
 
       <View style={styles.search}>
-        <Search color={colors.muted} size={18} />
+        <Search color={colors.muted} size={19} />
 
         <TextInput
           value={query}
@@ -294,69 +323,21 @@ export default function ProductsScreen() {
           placeholderTextColor={colors.muted}
           style={styles.searchInput}
           textAlign="right"
+          returnKeyType="search"
+          autoCorrect={false}
         />
+
+        {query.length > 0 && (
+          <Pressable
+            onPress={() => setQuery("")}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="مسح البحث"
+          >
+            <X color={colors.muted} size={19} />
+          </Pressable>
+        )}
       </View>
-
-      {/* <View style={styles.filterSection}>
-        <Text style={styles.filterTitle}>حالة المخزون</Text>
-
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterRow}
-        >
-          <Pressable
-            style={[
-              styles.filterChip,
-              stockFilter === "all" && styles.activeFilterChip,
-            ]}
-            onPress={() => setStockFilter("all")}
-          >
-            <Text
-              style={[
-                styles.filterText,
-                stockFilter === "all" && styles.activeFilterText,
-              ]}
-            >
-              الكل ({items.length})
-            </Text>
-          </Pressable>
-
-          <Pressable
-            style={[
-              styles.filterChip,
-              stockFilter === "low" && styles.activeFilterChip,
-            ]}
-            onPress={() => setStockFilter("low")}
-          >
-            <Text
-              style={[
-                styles.filterText,
-                stockFilter === "low" && styles.activeFilterText,
-              ]}
-            >
-              مخزون منخفض ({lowStockCount})
-            </Text>
-          </Pressable>
-
-          <Pressable
-            style={[
-              styles.filterChip,
-              stockFilter === "out" && styles.activeFilterChip,
-            ]}
-            onPress={() => setStockFilter("out")}
-          >
-            <Text
-              style={[
-                styles.filterText,
-                stockFilter === "out" && styles.activeFilterText,
-              ]}
-            >
-              نفد المخزون ({outOfStockCount})
-            </Text>
-          </Pressable>
-        </ScrollView>
-      </View> */}
 
       <View style={styles.dropdownRow}>
         {/* Category dropdown - Right side */}
@@ -508,9 +489,10 @@ export default function ProductsScreen() {
           </View>
         }
       />
-    </View>
+    </Pressable>
   );
 }
+
 
 const styles = StyleSheet.create({
   page: {
@@ -519,12 +501,12 @@ const styles = StyleSheet.create({
   },
 
   top: {
-    paddingHorizontal: 20,
+    paddingHorizontal: spacing.screen,
     paddingTop: 58,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 10,
+    gap: spacing.md,
   },
 
   headerContent: {
@@ -532,104 +514,99 @@ const styles = StyleSheet.create({
   },
 
   headerButton: {
-    backgroundColor: colors.teal,
-    width: 44,
-    height: 44,
-    borderRadius: 14,
+    backgroundColor: colors.primary,
+    width: layout.iconButtonSize,
+    height: layout.iconButtonSize,
+    borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: 12,
+    marginTop: spacing.md,
   },
 
   search: {
-    marginHorizontal: 20,
-    marginTop: 18,
-    marginBottom: 10,
+    marginHorizontal: spacing.screen,
+    marginTop: spacing.lg,
+    marginBottom: spacing.sm,
+    minHeight: 52,
     backgroundColor: colors.surface,
     borderColor: colors.border,
     borderWidth: 1,
-    borderRadius: 13,
+    borderRadius: radius.md,
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 12,
-    gap: 9,
+    paddingHorizontal: spacing.md,
+    gap: spacing.sm,
   },
 
   searchInput: {
     flex: 1,
-    height: 46,
+    height: 50,
     color: colors.text,
-    fontSize: 13,
+    fontFamily: fonts.body,
+    fontSize: typography.body,
     writingDirection: "rtl",
   },
 
   filterSection: {
-    marginTop: 7,
-    marginBottom: 5,
+    marginTop: spacing.sm,
+    marginBottom: spacing.xs,
   },
-
-  // filterTitle: {
-  //   color: colors.text,
-  //   fontSize: 11,
-  //   fontWeight: "800",
-  //   textAlign: "right",
-  //   marginHorizontal: 20,
-  //   marginBottom: 8,
-  // },
 
   filterRow: {
     flexDirection: "row",
-    gap: 8,
-    paddingHorizontal: 20,
+    gap: spacing.sm,
+    paddingHorizontal: spacing.screen,
   },
 
   filterChip: {
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 20,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    borderRadius: radius.full,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
   },
 
   activeFilterChip: {
-    backgroundColor: colors.teal,
-    borderColor: colors.teal,
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
 
   filterText: {
     color: colors.muted,
-    fontSize: 11,
-    fontWeight: "700",
+    fontFamily: fonts.body,
+    fontSize: typography.small,
   },
 
   activeFilterText: {
-    color: "#fff",
+    color: colors.white,
   },
 
   summary: {
-    marginHorizontal: 20,
-    marginTop: 7,
-    marginBottom: 10,
+    marginHorizontal: spacing.screen,
+    marginTop: spacing.sm,
+    marginBottom: spacing.md,
   },
 
   summaryText: {
     color: colors.muted,
-    fontSize: 11,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
     textAlign: "right",
-    lineHeight: 18,
+    lineHeight: 21,
   },
 
   list: {
-    paddingHorizontal: 16,
-    paddingBottom: 30,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.xxxl,
   },
 
   card: {
     backgroundColor: colors.surface,
-    borderRadius: 17,
-    marginBottom: 12,
-    padding: 12,
+    borderRadius: radius.lg,
+    marginBottom: spacing.md,
+    padding: spacing.lg,
     borderWidth: 1,
     borderColor: colors.border,
   },
@@ -637,23 +614,19 @@ const styles = StyleSheet.create({
   productMain: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 9,
+    gap: spacing.md,
+    minHeight: 72,
   },
 
   photo: {
-    width: 58,
-    height: 58,
-    borderRadius: 13,
-    backgroundColor: colors.tealSoft,
+    width: 64,
+    height: 64,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceAlt,
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
   },
-
-  // photoImage: {
-  //   width: "100%",
-  //   height: "100%",
-  // },
 
   details: {
     flex: 1,
@@ -662,99 +635,102 @@ const styles = StyleSheet.create({
   },
 
   name: {
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: "800",
+    color: colors.dark,
+    fontFamily: fonts.heading,
+    fontSize: typography.subtitle,
     textAlign: "right",
     width: "100%",
   },
 
   category: {
-    color: colors.teal,
-    fontSize: 11,
-    marginTop: 4,
+    color: colors.primary,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
+    marginTop: spacing.xs,
     textAlign: "right",
   },
 
   meta: {
     color: colors.muted,
-    fontSize: 10,
-    marginTop: 3,
+    fontFamily: fonts.english,
+    fontSize: typography.caption,
+    marginTop: spacing.xs,
     textAlign: "right",
   },
 
   price: {
-    color: colors.text,
-    fontSize: 10,
-    fontWeight: "700",
-    marginTop: 5,
+    color: colors.dark,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
+    marginTop: spacing.sm,
     textAlign: "right",
   },
 
   stockContainer: {
     alignItems: "center",
-    minWidth: 55,
+    minWidth: 58,
   },
 
   stockNumber: {
-    color: colors.teal,
-    fontWeight: "900",
-    fontSize: 19,
+    color: colors.primary,
+    fontFamily: fonts.english,
+    fontSize: typography.title,
   },
 
   stockUnit: {
     color: colors.muted,
-    fontSize: 9,
-    marginTop: 2,
+    fontFamily: fonts.body,
+    fontSize: typography.caption,
+    marginTop: spacing.xs,
   },
 
   lowStockNumber: {
-    color: colors.orange,
+    color: colors.warning,
   },
 
   lowStockLabel: {
-    color: colors.orange,
-    fontSize: 8,
-    fontWeight: "700",
-    marginTop: 3,
+    color: colors.warning,
+    fontFamily: fonts.body,
+    fontSize: typography.caption,
+    marginTop: spacing.xs,
   },
 
   outStockNumber: {
-    color: "#dc2626",
+    color: colors.danger,
   },
 
   outStockLabel: {
-    color: "#dc2626",
-    fontSize: 8,
-    fontWeight: "700",
-    marginTop: 3,
+    color: colors.danger,
+    fontFamily: fonts.body,
+    fontSize: typography.caption,
+    marginTop: spacing.xs,
   },
 
   actions: {
     flexDirection: "row",
-    gap: 9,
-    marginTop: 13,
-    paddingTop: 11,
+    gap: spacing.sm,
+    marginTop: spacing.md,
+    paddingTop: spacing.md,
     borderTopWidth: 1,
     borderTopColor: colors.border,
   },
 
   addStockButton: {
     flex: 1,
-    height: 42,
-    borderRadius: 11,
-    backgroundColor: colors.teal,
+    minHeight: 46,
+    borderRadius: radius.md,
+    backgroundColor: colors.primary,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 6,
+    gap: spacing.sm,
   },
 
   sellButton: {
     flex: 1,
-    height: 42,
-    borderRadius: 11,
-    backgroundColor: colors.orange,
+    minHeight: 46,
+    borderRadius: radius.md,
+    backgroundColor: colors.dark,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -764,50 +740,52 @@ const styles = StyleSheet.create({
   },
 
   actionText: {
-    color: "#fff",
-    fontSize: 12,
-    fontWeight: "800",
+    color: colors.white,
+    fontFamily: fonts.body,
+    fontSize: typography.body,
   },
 
   emptyContainer: {
     alignItems: "center",
-    padding: 35,
-    gap: 9,
+    padding: spacing.xxxl,
+    gap: spacing.md,
   },
 
   emptyTitle: {
-    color: colors.text,
-    fontSize: 15,
-    fontWeight: "700",
+    color: colors.dark,
+    fontFamily: fonts.heading,
+    fontSize: typography.heading,
   },
 
   empty: {
     color: colors.muted,
+    fontFamily: fonts.body,
     textAlign: "center",
-    fontSize: 12,
-    lineHeight: 20,
+    fontSize: typography.body,
+    lineHeight: 24,
   },
 
   resetButton: {
-    backgroundColor: colors.teal,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: 10,
-    marginTop: 8,
+    backgroundColor: colors.primary,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
+    borderRadius: radius.md,
+    marginTop: spacing.sm,
   },
 
   resetButtonText: {
-    color: "#fff",
-    fontSize: 12,
-    fontWeight: "800",
+    color: colors.white,
+    fontFamily: fonts.body,
+    fontSize: typography.body,
   },
+
   dropdownRow: {
     flexDirection: "row-reverse",
     alignItems: "flex-start",
-    gap: 10,
-    marginHorizontal: 20,
-    marginTop: 8,
-    marginBottom: 12,
+    gap: spacing.md,
+    marginHorizontal: spacing.screen,
+    marginTop: spacing.sm,
+    marginBottom: spacing.md,
     zIndex: 20,
   },
 
@@ -818,48 +796,48 @@ const styles = StyleSheet.create({
   },
 
   filterTitle: {
-    color: colors.text,
-    fontSize: 11,
-    fontWeight: "800",
+    color: colors.dark,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
     textAlign: "right",
-    marginBottom: 7,
+    marginBottom: spacing.sm,
   },
 
   dropdownButton: {
-    height: 43,
+    minHeight: 46,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 12,
-    paddingHorizontal: 10,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
     flexDirection: "row-reverse",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 5,
+    gap: spacing.sm,
   },
 
   dropdownText: {
     flex: 1,
-    color: colors.text,
-    fontSize: 11,
-    fontWeight: "700",
+    color: colors.dark,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
     textAlign: "right",
     writingDirection: "rtl",
   },
 
   dropdownMenu: {
     position: "absolute",
-    top: 69,
+    top: 72,
     left: 0,
     right: 0,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 12,
-    paddingVertical: 5,
+    borderRadius: radius.md,
+    paddingVertical: spacing.xs,
     zIndex: 100,
     elevation: 8,
-    shadowColor: "#000",
+    shadowColor: colors.black,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.12,
     shadowRadius: 8,
@@ -870,11 +848,11 @@ const styles = StyleSheet.create({
   },
 
   dropdownItem: {
-    minHeight: 40,
+    minHeight: 44,
     justifyContent: "center",
     alignItems: "flex-end",
-    paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
   },
 
   dropdownItemActive: {
@@ -882,48 +860,59 @@ const styles = StyleSheet.create({
   },
 
   dropdownItemText: {
-    color: colors.text,
-    fontSize: 11,
+    color: colors.dark,
+    fontFamily: fonts.body,
+    fontSize: typography.body,
     textAlign: "right",
     writingDirection: "rtl",
   },
 
   dropdownItemTextActive: {
-    color: colors.teal,
-    fontWeight: "800",
+    color: colors.primary,
   },
+
   photoCarousel: {
-    width: 58,
-    height: 58,
-    borderRadius: 13,
-    backgroundColor: colors.tealSoft,
+    width: 64,
+    height: 64,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceAlt,
     overflow: "hidden",
     position: "relative",
   },
 
   photoScroll: {
-    width: 58,
-    height: 58,
+    width: 64,
+    height: 64,
   },
 
   photoImage: {
-    width: 58,
-    height: 58,
+    width: 64,
+    height: 64,
   },
 
   photoCounter: {
     position: "absolute",
-    bottom: 3,
-    right: 3,
-    backgroundColor: "rgba(0,0,0,0.7)",
-    borderRadius: 7,
-    paddingHorizontal: 5,
+    bottom: spacing.xs,
+    right: spacing.xs,
+    backgroundColor: "rgba(40,22,16,0.75)",
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.xs,
     paddingVertical: 2,
   },
 
   photoCounterText: {
-    color: "#fff",
-    fontSize: 8,
-    fontWeight: "800",
+    color: colors.white,
+    fontFamily: fonts.english,
+    fontSize: typography.caption,
+  },
+  availableStockLabel: {
+    color: colors.success,
+    fontFamily: fonts.body,
+    fontSize: typography.caption,
+    marginTop: spacing.xs,
+  },
+  buttonPressed: {
+    opacity: 0.75,
+    transform: [{ scale: 0.98 }],
   },
 });

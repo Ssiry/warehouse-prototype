@@ -1,9 +1,20 @@
 
 import { Stack } from "expo-router";
 import { SQLiteProvider } from "expo-sqlite";
+import { useFonts } from "expo-font";
 import { initializeDatabase } from "../src/db/database";
 
 export default function RootLayout() {
+  const [fontsLoaded] = useFonts({
+    Zein: require("../assets/fonts/alfont_com_zain-Regular-mob.ttf"),
+    Moolhem: require("../assets/fonts/alfont_com_Molhim-2.ttf"),
+    SaudiRTL: require("../assets/fonts/alfont_com_RTL-Saudi-Bold.ttf"),
+  });
+
+  if (!fontsLoaded) {
+    return null;
+  }
+
   return (
     <SQLiteProvider
       databaseName="warehouse.db"

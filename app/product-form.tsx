@@ -22,12 +22,22 @@ import {
   generateBarcode,
   getProduct,
   getProductPhotos,
+  getStockByProduct,
   listCategories,
   saveProduct,
+  setProductStock,
   type Category,
 } from "../src/db/repository";
-import { colors } from "../src/theme";
-import { Camera, ImagePlus, Plus, X, ChevronLeft, ChevronRight } from "lucide-react-native"; import QRCodePreview from "../src/components/QRCodePreview";
+import {
+  colors,
+  fonts,
+  spacing,
+  radius,
+  typography,
+  layout,
+} from "../src/theme";
+import { Camera, ImagePlus, Plus, X, ChevronLeft, ChevronRight } from "lucide-react-native";
+import QRCodePreview from "../src/components/QRCodePreview";
 
 export default function ProductFormScreen() {
   const db = useSQLiteContext();
@@ -45,6 +55,8 @@ export default function ProductFormScreen() {
   const [purchasePrice, setPurchasePrice] = useState("0");
   const [sellingPrice, setSellingPrice] = useState("0");
   const [initialQuantity, setInitialQuantity] = useState("0");
+  const [currentStock, setCurrentStock] = useState(0);
+  const [targetStock, setTargetStock] = useState("0");
   const [minimum, setMinimum] = useState("0");
   const [photos, setPhotos] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
@@ -65,6 +77,13 @@ export default function ProductFormScreen() {
           const product = await getProduct(db, id);
 
           if (!product || !active) return;
+
+          const stock = await getStockByProduct(db, id);
+
+          if (!active) return;
+
+          setCurrentStock(stock);
+          setTargetStock(String(stock));
 
           setName(product.name);
           setSku(product.sku ?? "");
@@ -272,9 +291,11 @@ export default function ProductFormScreen() {
     const purchase = Number(purchasePrice);
     const selling = Number(sellingPrice);
     const opening = id ? 0 : Number(initialQuantity);
+    const target = Number(targetStock);
 
     if (
       !Number.isFinite(min) ||
+      (id && (!targetStock.trim() || !Number.isFinite(target) || target < 0)) ||
       min < 0 ||
       !Number.isFinite(purchase) ||
       purchase < 0 ||
@@ -293,7 +314,7 @@ export default function ProductFormScreen() {
     setLoading(true);
 
     try {
-      await saveProduct(db, {
+      const savedProductId = await saveProduct(db, {
         id,
         name: name.trim(),
         sku: sku.trim(),
@@ -306,7 +327,9 @@ export default function ProductFormScreen() {
         initial_quantity: id ? 0 : opening,
         minimum_stock: min,
       });
-
+      if (id) {
+        await setProductStock(db, savedProductId, target);
+      }
       router.back();
     } catch (error) {
       Alert.alert(
@@ -365,8 +388,11 @@ export default function ProductFormScreen() {
                       </View>
 
                       <Pressable
-                        style={styles.removePhoto}
-                        onPress={() => removePhoto(index)}
+                        style={({ pressed }) => [
+                          styles.removePhoto,
+                          pressed && styles.pressed,
+                          loading && styles.disabledControl,
+                        ]} onPress={() => removePhoto(index)}
                         hitSlop={8}
                         disabled={loading}
                       >
@@ -374,7 +400,11 @@ export default function ProductFormScreen() {
                       </Pressable>
                       <View style={styles.photoReorder}>
                         <Pressable
-                          style={styles.reorderButton}
+                          style={({ pressed }) => [
+                            styles.reorderButton,
+                            pressed && styles.pressed,
+                            (loading || index === 0) && styles.disabledControl,
+                          ]}
                           onPress={() => movePhoto(index, "left")}
                           disabled={loading || index === 0}
                         >
@@ -385,7 +415,11 @@ export default function ProductFormScreen() {
                         </Pressable>
 
                         <Pressable
-                          style={styles.reorderButton}
+                          style={({ pressed }) => [
+                            styles.reorderButton,
+                            pressed && styles.pressed,
+                            (loading || index === photos.length - 1) && styles.disabledControl,
+                          ]}
                           onPress={() => movePhoto(index, "right")}
                           disabled={loading || index === photos.length - 1}
                         >
@@ -417,7 +451,11 @@ export default function ProductFormScreen() {
 
             <View style={styles.photoActions}>
               <Pressable
-                style={styles.photoButton}
+                style={({ pressed }) => [
+                  styles.photoButton,
+                  pressed && styles.pressed,
+                  (photos.length >= 10 || loading) && styles.disabledControl,
+                ]}
                 onPress={() => addPhotos("camera")}
                 disabled={photos.length >= 10 || loading}
               >
@@ -426,10 +464,13 @@ export default function ProductFormScreen() {
               </Pressable>
 
               <Pressable
-                style={styles.photoButton}
+                style={({ pressed }) => [
+                  styles.photoButton,
+                  pressed && styles.pressed,
+                  (photos.length >= 10 || loading) && styles.disabledControl,
+                ]}
                 onPress={() => addPhotos("gallery")}
-                disabled={photos.length >= 10}
-              >
+                disabled={photos.length >= 10 || loading}              >
                 <ImagePlus color={colors.teal} size={18} />
                 <Text style={styles.photoButtonText}>معرض الصور</Text>
               </Pressable>
@@ -512,9 +553,10 @@ export default function ProductFormScreen() {
                   <Pressable
                     key={item.id}
                     onPress={() => setCategory(selected ? "" : item.name)}
-                    style={[
+                    style={({ pressed }) => [
                       styles.categoryChip,
                       selected && styles.categoryChipSelected,
+                      pressed && styles.pressed,
                     ]}
                   >
                     <Text
@@ -532,7 +574,11 @@ export default function ProductFormScreen() {
           </View>
 
           <Pressable
-            style={styles.addCategoryButton}
+            style={({ pressed }) => [
+              styles.addCategoryButton,
+              pressed && styles.pressed,
+              loading && styles.disabledControl,
+            ]}
             onPress={() => setShowNewCategory((value) => !value)}
           >
             <Plus color={colors.teal} size={17} />
@@ -551,7 +597,11 @@ export default function ProductFormScreen() {
               />
 
               <Pressable
-                style={styles.createCategoryButton}
+                style={({ pressed }) => [
+                  styles.createCategoryButton,
+                  pressed && styles.pressed,
+                  loading && styles.disabledControl,
+                ]}
                 onPress={addCategory}
               >
                 <Text style={styles.createCategoryText}>حفظ التصنيف</Text>
@@ -560,6 +610,63 @@ export default function ProductFormScreen() {
           )}
 
           <Text style={styles.sectionTitle}>إعدادات المخزون</Text>
+
+          {id && (
+            <View style={styles.stockEditor}>
+              <Text style={styles.stockEditorLabel}>تعديل كمية المخزون</Text>
+
+              <Text style={styles.currentStockText}>
+                الكمية الحالية: {currentStock}
+              </Text>
+
+              <View style={styles.stockControls}>
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.stockControlButton,
+                    pressed && styles.pressed,
+                    loading && styles.disabledControl,
+                  ]}
+                  onPress={() =>
+                    setTargetStock((value) =>
+                      String(Math.max(0, (Number(value) || 0) - 1))
+                    )
+                  }
+                  disabled={loading}
+                >
+                  <Text style={styles.stockControlText}>−</Text>
+                </Pressable>
+
+                <TextInput
+                  value={targetStock}
+                  onChangeText={(value) => {
+                    if (/^\d*$/.test(value)) {
+                      setTargetStock(value);
+                    }
+                  }}
+                  keyboardType="number-pad"
+                  style={styles.stockInput}
+                  textAlign="center"
+                  editable={!loading}
+                />
+
+                <Pressable
+                  style={styles.stockControlButton}
+                  onPress={() =>
+                    setTargetStock((value) =>
+                      String((Number(value) || 0) + 1)
+                    )
+                  }
+                  disabled={loading}
+                >
+                  <Text style={styles.stockControlText}>+</Text>
+                </Pressable>
+              </View>
+
+              <Text style={styles.helperText}>
+                حدد الكمية الجديدة التي تريد أن تصبح متوفرة في المخزون.
+              </Text>
+            </View>
+          )}
 
           {!id && (
             <View style={styles.openingStockBox}>
@@ -585,7 +692,11 @@ export default function ProductFormScreen() {
           />
 
           <Pressable
-            style={[styles.save, loading && styles.disabled]}
+            style={({ pressed }) => [
+              styles.save,
+              pressed && !loading && styles.pressed,
+              loading && styles.disabled,
+            ]}
             onPress={submit}
             disabled={loading}
           >
@@ -595,7 +706,10 @@ export default function ProductFormScreen() {
           </Pressable>
 
           <Pressable
-            style={styles.cancel}
+            style={({ pressed }) => [
+              styles.cancel,
+              pressed && styles.pressed,
+            ]}
             onPress={() => router.back()}
             disabled={loading}
           >
@@ -623,6 +737,7 @@ function Field(props: any) {
   );
 }
 
+
 const styles = StyleSheet.create({
   page: {
     flex: 1,
@@ -632,76 +747,81 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    padding: 22,
-    paddingTop: 18,
-    paddingBottom: 35,
+    padding: spacing.screen,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.xxxl,
   },
   eyebrow: {
-    color: colors.teal,
-    fontSize: 11,
-    fontWeight: "800",
+    color: colors.primary,
+    fontFamily: fonts.english,
+    fontSize: typography.caption,
     textAlign: "right",
   },
   title: {
-    color: colors.text,
-    fontSize: 27,
-    fontWeight: "800",
-    marginTop: 8,
+    color: colors.dark,
+    fontFamily: fonts.heading,
+    fontSize: typography.display,
+    marginTop: spacing.sm,
     textAlign: "right",
+    lineHeight: 42,
   },
   subtitle: {
     color: colors.muted,
-    fontSize: 13,
-    marginTop: 6,
-    marginBottom: 24,
+    fontFamily: fonts.body,
+    fontSize: typography.body,
+    marginTop: spacing.xs,
+    marginBottom: spacing.xxl,
     textAlign: "right",
+    lineHeight: 23,
   },
   sectionTitle: {
-    color: colors.text,
-    fontSize: 16,
-    fontWeight: "800",
+    color: colors.dark,
+    fontFamily: fonts.heading,
+    fontSize: typography.heading,
     textAlign: "right",
-    marginTop: 12,
-    marginBottom: 14,
+    marginTop: spacing.lg,
+    marginBottom: spacing.md,
+    lineHeight: 30,
   },
   field: {
-    marginBottom: 16,
+    marginBottom: spacing.lg,
   },
   label: {
-    color: colors.text,
-    fontWeight: "700",
-    fontSize: 13,
-    marginBottom: 8,
+    color: colors.dark,
+    fontFamily: fonts.body,
+    fontSize: typography.body,
+    marginBottom: spacing.sm,
     textAlign: "right",
   },
   input: {
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 12,
-    paddingHorizontal: 13,
-    height: 48,
-    color: colors.text,
-    fontSize: 14,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    height: layout.inputHeight,
+    color: colors.dark,
+    fontFamily: fonts.body,
+    fontSize: typography.body,
     writingDirection: "rtl",
   },
   photoSection: {
     backgroundColor: colors.surface,
-    borderRadius: 15,
+    borderRadius: radius.xl,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: 13,
-    marginBottom: 20,
+    padding: spacing.md,
+    marginBottom: spacing.xl,
   },
   photoGallery: {
     flexDirection: "row",
-    gap: 10,
-    paddingVertical: 3,
+    gap: spacing.md,
+    paddingVertical: spacing.xs,
   },
   photoItem: {
     width: 190,
     height: 155,
-    borderRadius: 11,
+    borderRadius: radius.md,
     overflow: "hidden",
     position: "relative",
     backgroundColor: colors.surfaceAlt,
@@ -712,209 +832,281 @@ const styles = StyleSheet.create({
   },
   photoNumber: {
     position: "absolute",
-    bottom: 8,
-    left: 8,
+    bottom: spacing.sm,
+    left: spacing.sm,
     minWidth: 25,
     height: 25,
-    borderRadius: 13,
-    backgroundColor: "#30363B",
+    borderRadius: radius.full,
+    backgroundColor: colors.dark,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 6,
+    paddingHorizontal: spacing.sm,
   },
   photoNumberText: {
-    color: "#fff",
-    fontSize: 11,
-    fontWeight: "800",
+    color: colors.white,
+    fontFamily: fonts.english,
+    fontSize: typography.caption,
   },
   photoPlaceholder: {
     height: 155,
     backgroundColor: colors.surfaceAlt,
-    borderRadius: 11,
+    borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",
-    gap: 9,
+    gap: spacing.sm,
   },
   photoPlaceholderText: {
     color: colors.muted,
-    fontSize: 12,
-    fontWeight: "700",
+    fontFamily: fonts.body,
+    fontSize: typography.body,
   },
   photoHint: {
     color: colors.muted,
-    fontSize: 11,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
     textAlign: "right",
-    marginTop: 9,
+    marginTop: spacing.sm,
+    lineHeight: 19,
   },
   photoCount: {
     color: colors.muted,
-    fontSize: 11,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
     textAlign: "right",
-    marginTop: 8,
+    marginTop: spacing.sm,
   },
   removePhoto: {
     position: "absolute",
-    top: 8,
-    right: 8,
+    top: spacing.sm,
+    right: spacing.sm,
     width: 30,
     height: 30,
-    borderRadius: 15,
-    backgroundColor: "#30363B",
+    borderRadius: radius.full,
+    backgroundColor: colors.dark,
     alignItems: "center",
     justifyContent: "center",
   },
   photoActions: {
     flexDirection: "row-reverse",
-    gap: 9,
-    marginTop: 12,
+    gap: spacing.sm,
+    marginTop: spacing.md,
   },
   photoButton: {
     flex: 1,
     flexDirection: "row-reverse",
     alignItems: "center",
     justifyContent: "center",
-    gap: 7,
-    height: 43,
+    gap: spacing.sm,
+    height: 46,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 10,
+    borderRadius: radius.md,
     backgroundColor: colors.surface,
   },
   photoButtonText: {
-    color: colors.teal,
-    fontSize: 12,
-    fontWeight: "700",
+    color: colors.primary,
+    fontFamily: fonts.body,
+    fontSize: typography.body,
   },
   categoryList: {
     flexDirection: "row-reverse",
     flexWrap: "wrap",
-    gap: 8,
+    gap: spacing.sm,
   },
   categoryChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 20,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderRadius: radius.full,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
   },
   categoryChipSelected: {
     backgroundColor: colors.tealSoft,
-    borderColor: colors.teal,
+    borderColor: colors.primary,
   },
   categoryChipText: {
-    color: colors.text,
-    fontSize: 12,
-    fontWeight: "600",
+    color: colors.dark,
+    fontFamily: fonts.body,
+    fontSize: typography.body,
   },
   categoryChipTextSelected: {
-    color: colors.teal,
-    fontWeight: "800",
+    color: colors.primary,
+    fontFamily: fonts.body,
   },
   emptyText: {
     color: colors.muted,
-    fontSize: 12,
+    fontFamily: fonts.body,
+    fontSize: typography.body,
     textAlign: "right",
-    paddingVertical: 8,
+    paddingVertical: spacing.sm,
   },
   addCategoryButton: {
     flexDirection: "row-reverse",
     alignItems: "center",
     alignSelf: "flex-start",
-    gap: 6,
-    paddingVertical: 12,
-    marginBottom: 8,
+    gap: spacing.sm,
+    paddingVertical: spacing.md,
+    marginBottom: spacing.sm,
   },
   addCategoryText: {
-    color: colors.teal,
-    fontSize: 12,
-    fontWeight: "800",
+    color: colors.primary,
+    fontFamily: fonts.body,
+    fontSize: typography.body,
   },
   newCategoryBox: {
     backgroundColor: colors.surfaceAlt,
-    padding: 11,
-    borderRadius: 12,
-    gap: 9,
-    marginBottom: 15,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    gap: spacing.md,
+    marginBottom: spacing.lg,
   },
   createCategoryButton: {
-    backgroundColor: colors.teal,
-    borderRadius: 9,
-    padding: 12,
+    backgroundColor: colors.primary,
+    borderRadius: radius.md,
+    minHeight: 44,
+    padding: spacing.md,
     alignItems: "center",
+    justifyContent: "center",
   },
   createCategoryText: {
-    color: "#fff",
-    fontSize: 12,
-    fontWeight: "800",
+    color: colors.white,
+    fontFamily: fonts.heading,
+    fontSize: typography.body,
   },
   openingStockBox: {
     backgroundColor: colors.surfaceAlt,
-    borderRadius: 13,
-    padding: 12,
-    marginBottom: 12,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    marginBottom: spacing.md,
   },
   helperText: {
     color: colors.muted,
-    fontSize: 11,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
     textAlign: "right",
-    marginTop: -8,
-    lineHeight: 18,
+    marginTop: -spacing.sm,
+    lineHeight: 19,
   },
   save: {
-    backgroundColor: colors.teal,
-    borderRadius: 13,
-    height: 51,
+    backgroundColor: colors.primary,
+    borderRadius: radius.md,
+    minHeight: layout.buttonHeight,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: 12,
+    marginTop: spacing.md,
   },
   disabled: {
     opacity: 0.6,
   },
   saveText: {
-    color: "#fff",
-    fontWeight: "800",
-    fontSize: 14,
+    color: colors.white,
+    fontFamily: fonts.heading,
+    fontSize: typography.subtitle,
   },
   cancel: {
     alignItems: "center",
-    padding: 16,
+    padding: spacing.lg,
   },
   cancelText: {
     color: colors.muted,
-    fontWeight: "700",
+    fontFamily: fonts.body,
+    fontSize: typography.body,
   },
   qrCard: {
     backgroundColor: colors.surface,
-    borderRadius: 13,
+    borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: 16,
-    marginBottom: 18,
+    padding: spacing.lg,
+    marginBottom: spacing.lg,
     alignItems: "center",
     justifyContent: "center",
   },
   qrHint: {
     color: colors.muted,
-    fontSize: 12,
+    fontFamily: fonts.body,
+    fontSize: typography.body,
     textAlign: "center",
-    marginTop: 10,
+    marginTop: spacing.md,
+    lineHeight: 22,
   },
   photoReorder: {
     position: "absolute",
-    bottom: 7,
-    right: 7,
+    bottom: spacing.sm,
+    right: spacing.sm,
     flexDirection: "row",
-    gap: 5,
+    gap: spacing.xs,
   },
-
   reorderButton: {
     width: 29,
     height: 29,
-    borderRadius: 9,
-    backgroundColor: "rgba(48,54,59,0.9)",
+    borderRadius: radius.sm,
+    backgroundColor: "rgba(40,22,16,0.9)",
     alignItems: "center",
     justifyContent: "center",
   },
+
+  stockEditor: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+    marginBottom: spacing.lg,
+  },
+  stockEditorLabel: {
+    color: colors.dark,
+    fontFamily: fonts.heading,
+    fontSize: typography.subtitle,
+    textAlign: "right",
+    marginBottom: spacing.sm,
+  },
+  currentStockText: {
+    color: colors.muted,
+    fontFamily: fonts.body,
+    fontSize: typography.body,
+    textAlign: "right",
+    marginBottom: spacing.md,
+  },
+  stockControls: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.md,
+  },
+  stockControlButton: {
+    width: 48,
+    height: 48,
+    borderRadius: radius.md,
+    backgroundColor: colors.tealSoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stockControlText: {
+    color: colors.primary,
+    fontFamily: fonts.english,
+    fontSize: 26,
+  },
+  stockInput: {
+    flex: 1,
+    maxWidth: 130,
+    height: 48,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    color: colors.dark,
+    fontFamily: fonts.english,
+    fontSize: typography.title,
+  },
+  pressed: {
+    opacity: 0.7,
+    transform: [{ scale: 0.97 }],
+  },
+  disabledControl: {
+    opacity: 0.4,
+  },
+
+
 });

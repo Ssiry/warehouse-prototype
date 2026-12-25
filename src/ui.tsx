@@ -1,7 +1,7 @@
 
-import { ReactNode } from "react";
+import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { colors } from "./theme";
+import { colors, fonts, spacing, radius, typography } from "./theme";
 
 export function Header({
   eyebrow,
@@ -44,6 +44,7 @@ export function MetricCard({
         <Text style={styles.metricLabel}>{label}</Text>
         {icon}
       </View>
+
       <Text style={styles.metricValue}>{value}</Text>
     </View>
   );
@@ -51,71 +52,85 @@ export function MetricCard({
 
 const styles = StyleSheet.create({
   header: {
-    marginBottom: 22,
+    marginBottom: spacing.xxl,
     alignItems: "flex-end",
   },
+
   eyebrow: {
-    color: colors.teal,
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 1.5,
+    color: colors.primary,
+    fontFamily: fonts.english,
+    fontSize: typography.caption,
+    letterSpacing: 0.5,
     textAlign: "right",
   },
+
   title: {
-    color: colors.text,
-    fontSize: 29,
-    fontWeight: "800",
-    marginTop: 7,
+    color: colors.dark,
+    fontFamily: fonts.heading,
+    fontSize: typography.display,
+    marginTop: spacing.sm,
     textAlign: "right",
+    lineHeight: 42,
   },
+
   subtitle: {
     color: colors.muted,
-    fontSize: 12,
-    marginTop: 5,
+    fontFamily: fonts.body,
+    fontSize: typography.body,
+    marginTop: spacing.xs,
     textAlign: "right",
+    lineHeight: 24,
   },
+
   section: {
-    color: colors.text,
-    fontSize: 16,
-    fontWeight: "800",
-    marginBottom: 12,
+    color: colors.dark,
+    fontFamily: fonts.heading,
+    fontSize: typography.heading,
+    marginBottom: spacing.md,
     textAlign: "right",
+    lineHeight: 30,
   },
+
   card: {
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 4,
+    borderRadius: radius.lg,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
   },
+
   metric: {
     width: "48%",
     flexGrow: 1,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 16,
-    padding: 14,
-    minHeight: 100,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    minHeight: 108,
   },
+
   metricTop: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
   },
+
   metricLabel: {
     color: colors.muted,
-    fontSize: 11,
-    fontWeight: "600",
+    fontFamily: fonts.body,
+    fontSize: typography.small,
     textAlign: "right",
     flex: 1,
+    lineHeight: 21,
   },
+
   metricValue: {
-    color: colors.text,
-    fontSize: 25,
-    fontWeight: "800",
-    marginTop: 13,
+    color: colors.primary,
+    fontFamily: fonts.english,
+    fontSize: typography.title,
+    marginTop: spacing.lg,
     textAlign: "right",
   },
 });

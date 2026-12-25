@@ -34,7 +34,13 @@ import {
 
 import QRCodePreview from "../src/components/QRCodePreview";
 import { Header, SectionTitle } from "../src/ui";
-import { colors } from "../src/theme";
+import {
+  colors,
+  fonts,
+  spacing,
+  radius,
+  typography,
+} from "../src/theme";
 
 type ProductMovement = MovementWithProduct;
 
@@ -307,30 +313,45 @@ export default function ProductDetailsScreen() {
           </View>
         </View>
 
-        <SectionTitle title="بيانات المخزون والأسعار" />
 
-        <View style={styles.infoGrid}>
-          <InfoCard
+        <SectionTitle title="بيانات المنتج والمخزون" />
+
+        <View style={styles.detailsCard}>
+          <DetailRow
             label="الكمية الحالية"
             value={stock.toLocaleString("en-US")}
-            accent={colors.teal}
           />
-          <InfoCard
-            label="الحد الأدنى"
+          <DetailRow
+            label="الحد الأدنى للمخزون"
             value={Number(product.minimum_stock).toLocaleString("en-US")}
-            accent={colors.orange}
           />
-          <InfoCard
+          <DetailRow
             label="سعر الشراء"
             value={formatPrice(product.purchase_price)}
-            accent={colors.blue}
           />
-          <InfoCard
+          <DetailRow
             label="سعر البيع"
             value={formatPrice(product.selling_price)}
-            accent={colors.teal}
+          />
+          <DetailRow
+            label="المورد / الشركة"
+            value={product.supplier_name || "غير محدد"}
+          />
+          <DetailRow
+            label="التصنيف"
+            value={product.category || "غير محدد"}
+          />
+          <DetailRow
+            label="كود المنتج"
+            value={product.sku || "غير محدد"}
+          />
+          <DetailRow
+            label="تاريخ الإضافة"
+            value={formatDate(product.created_at)}
+            last
           />
         </View>
+
 
         <SectionTitle title="معلومات إضافية" />
 
@@ -461,23 +482,7 @@ export default function ProductDetailsScreen() {
   );
 }
 
-function InfoCard({
-  label,
-  value,
-  accent,
-}: {
-  label: string;
-  value: string;
-  accent: string;
-}) {
-  return (
-    <View style={styles.infoCard}>
-      <View style={[styles.infoAccent, { backgroundColor: accent }]} />
-      <Text style={styles.infoLabel}>{label}</Text>
-      <Text style={styles.infoValue}>{value}</Text>
-    </View>
-  );
-}
+
 
 function DetailRow({
   label,
@@ -496,6 +501,7 @@ function DetailRow({
   );
 }
 
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -509,230 +515,202 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     color: colors.muted,
-    marginTop: 12,
-    fontSize: 13,
+    marginTop: spacing.md,
+    fontFamily: fonts.body,
+    fontSize: typography.body,
   },
   content: {
-    paddingHorizontal: 18,
-    paddingTop: 12,
-    paddingBottom: 30,
+    paddingHorizontal: spacing.screen,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.xxxl,
   },
   backRow: {
     flexDirection: "row",
     alignItems: "center",
     alignSelf: "flex-start",
-    gap: 7,
-    marginBottom: 20,
+    gap: spacing.sm,
+    marginBottom: spacing.xl,
+    minHeight: 40,
   },
   backText: {
     color: colors.text,
-    fontSize: 13,
-    fontWeight: "700",
+    fontFamily: fonts.body,
+    fontSize: typography.body,
   },
   productCard: {
     backgroundColor: colors.surface,
-    borderRadius: 20,
+    borderRadius: radius.xl,
     borderWidth: 1,
     borderColor: colors.border,
     alignItems: "center",
-    padding: 20,
-    marginBottom: 16,
+    padding: spacing.xl,
+    marginBottom: spacing.lg,
   },
   productImage: {
     width: 112,
     height: 112,
-    borderRadius: 18,
+    borderRadius: radius.lg,
     backgroundColor: colors.surfaceAlt,
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
-    marginBottom: 14,
+    marginBottom: spacing.md,
   },
   image: {
     width: "100%",
     height: "100%",
   },
   productName: {
-    color: colors.text,
-    fontSize: 21,
-    fontWeight: "900",
+    color: colors.dark,
+    fontFamily: fonts.heading,
+    fontSize: typography.title,
     textAlign: "center",
+    lineHeight: 38,
   },
   sku: {
     color: colors.muted,
-    fontSize: 12,
-    marginTop: 6,
+    fontFamily: fonts.english,
+    fontSize: typography.small,
+    marginTop: spacing.sm,
   },
   categoryBadge: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: spacing.xs,
     backgroundColor: colors.tealSoft,
-    borderRadius: 20,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    marginTop: 12,
+    borderRadius: radius.full,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    marginTop: spacing.md,
   },
   categoryText: {
-    color: colors.teal,
-    fontSize: 12,
-    fontWeight: "700",
+    color: colors.primary,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
   },
   stockBadge: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 20,
-    marginTop: 10,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.full,
+    marginTop: spacing.sm,
   },
   lowStockBadge: {
-    backgroundColor: colors.orangeSoft,
+    backgroundColor: "#FFF4DF",
   },
   goodStockBadge: {
-    backgroundColor: colors.tealSoft,
+    backgroundColor: colors.successSoft,
   },
   stockBadgeText: {
-    fontSize: 11,
-    fontWeight: "800",
+    fontFamily: fonts.body,
+    fontSize: typography.small,
   },
   lowStockText: {
-    color: colors.orange,
+    color: colors.warning,
   },
   goodStockText: {
-    color: colors.teal,
+    color: colors.success,
   },
   actions: {
-    gap: 10,
-    marginBottom: 25,
+    gap: spacing.md,
+    marginBottom: spacing.xxl,
   },
   editButton: {
-    minHeight: 49,
-    borderRadius: 13,
-    backgroundColor: colors.teal,
+    minHeight: 52,
+    borderRadius: radius.md,
+    backgroundColor: colors.primary,
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
-    gap: 9,
+    gap: spacing.sm,
   },
   actionRow: {
     flexDirection: "row",
-    gap: 10,
+    gap: spacing.md,
   },
   inButton: {
     flex: 1,
-    minHeight: 48,
-    borderRadius: 13,
+    minHeight: 52,
+    borderRadius: radius.md,
     backgroundColor: colors.tealSoft,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 7,
+    gap: spacing.sm,
   },
   outButton: {
     flex: 1,
-    minHeight: 48,
-    borderRadius: 13,
-    backgroundColor: colors.orange,
+    minHeight: 52,
+    borderRadius: radius.md,
+    backgroundColor: colors.primary,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 7,
+    gap: spacing.sm,
   },
   actionText: {
-    color: "#FFFFFF",
-    fontSize: 13,
-    fontWeight: "800",
+    color: colors.white,
+    fontFamily: fonts.body,
+    fontSize: typography.body,
   },
   inButtonText: {
-    color: colors.teal,
-    fontSize: 13,
-    fontWeight: "800",
-  },
-  infoGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 10,
-    marginBottom: 24,
-  },
-  infoCard: {
-    width: "48%",
-    flexGrow: 1,
-    minHeight: 100,
-    backgroundColor: colors.surface,
-    borderRadius: 15,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: 13,
-    alignItems: "flex-end",
-  },
-  infoAccent: {
-    width: 25,
-    height: 4,
-    borderRadius: 5,
-    marginBottom: 12,
-  },
-  infoLabel: {
-    color: colors.muted,
-    fontSize: 11,
-    textAlign: "right",
-  },
-  infoValue: {
-    color: colors.text,
-    fontSize: 17,
-    fontWeight: "900",
-    marginTop: 7,
-    textAlign: "right",
+    color: colors.primary,
+    fontFamily: fonts.body,
+    fontSize: typography.body,
   },
   detailsCard: {
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    marginBottom: 24,
+    borderRadius: radius.lg,
+    paddingHorizontal: spacing.lg,
+    marginBottom: spacing.xxl,
   },
   detailRow: {
-    minHeight: 48,
+    minHeight: 58,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 10,
+    gap: spacing.md,
+    paddingVertical: spacing.sm,
   },
   lastDetailRow: {
     borderBottomWidth: 0,
   },
   detailLabel: {
     color: colors.muted,
-    fontSize: 12,
+    fontFamily: fonts.body,
+    fontSize: typography.body,
     textAlign: "right",
   },
   detailValue: {
     flex: 1,
-    color: colors.text,
-    fontSize: 12,
-    fontWeight: "700",
+    color: colors.dark,
+    fontFamily: fonts.body,
+    fontSize: typography.body,
     textAlign: "left",
   },
   qrCard: {
     alignItems: "center",
     backgroundColor: colors.surface,
-    borderRadius: 18,
+    borderRadius: radius.xl,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: 18,
-    marginBottom: 24,
+    padding: spacing.xl,
+    marginBottom: spacing.xxl,
   },
   qrHint: {
-    color: colors.text,
-    fontSize: 13,
-    fontWeight: "800",
-    marginTop: 12,
+    color: colors.dark,
+    fontFamily: fonts.heading,
+    fontSize: typography.subtitle,
+    marginTop: spacing.md,
   },
   qrCode: {
     color: colors.muted,
-    fontSize: 9,
-    marginTop: 7,
+    fontFamily: fonts.english,
+    fontSize: typography.caption,
+    marginTop: spacing.sm,
     textAlign: "center",
   },
   historyHeader: {
@@ -742,24 +720,27 @@ const styles = StyleSheet.create({
   },
   historyCount: {
     color: colors.muted,
-    fontSize: 11,
-    marginBottom: 12,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
+    marginBottom: spacing.md,
   },
   historyCard: {
     backgroundColor: colors.surface,
-    borderRadius: 16,
+    borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
-    paddingHorizontal: 13,
+    paddingHorizontal: spacing.md,
   },
   noHistory: {
-    padding: 24,
+    padding: spacing.xxl,
     alignItems: "center",
-    gap: 9,
+    gap: spacing.md,
   },
   noHistoryText: {
     color: colors.muted,
-    fontSize: 12,
+    fontFamily: fonts.body,
+    fontSize: typography.body,
+    textAlign: "center",
   },
   movementRow: {
     minHeight: 76,
@@ -767,21 +748,21 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
     flexDirection: "row",
     alignItems: "center",
-    gap: 11,
-    paddingVertical: 10,
+    gap: spacing.md,
+    paddingVertical: spacing.md,
   },
   lastMovement: {
     borderBottomWidth: 0,
   },
   movementIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
+    width: 40,
+    height: 40,
+    borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",
   },
   movementIn: {
-    backgroundColor: colors.tealSoft,
+    backgroundColor: colors.successSoft,
   },
   movementOut: {
     backgroundColor: colors.orangeSoft,
@@ -794,114 +775,110 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
   },
   movementTitle: {
-    color: colors.text,
-    fontSize: 12,
-    fontWeight: "800",
+    color: colors.dark,
+    fontFamily: fonts.body,
+    fontSize: typography.body,
     textAlign: "right",
   },
   movementDate: {
     color: colors.muted,
-    fontSize: 10,
-    marginTop: 4,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
+    marginTop: spacing.xs,
     textAlign: "right",
   },
   movementNote: {
     color: colors.muted,
-    fontSize: 10,
-    marginTop: 4,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
+    marginTop: spacing.xs,
     textAlign: "right",
   },
   movementQuantity: {
-    fontSize: 15,
-    fontWeight: "900",
+    fontFamily: fonts.english,
+    fontSize: typography.subtitle,
     minWidth: 48,
     textAlign: "left",
   },
   inQuantity: {
-    color: colors.teal,
+    color: colors.success,
   },
   outQuantity: {
-    color: colors.orange,
+    color: colors.primary,
   },
   emptyContainer: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    gap: 12,
+    gap: spacing.md,
   },
   emptyTitle: {
-    color: colors.text,
-    fontSize: 17,
-    fontWeight: "800",
+    color: colors.dark,
+    fontFamily: fonts.heading,
+    fontSize: typography.heading,
   },
   backButton: {
-    backgroundColor: colors.teal,
-    paddingHorizontal: 25,
-    paddingVertical: 12,
-    borderRadius: 12,
+    backgroundColor: colors.primary,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
+    borderRadius: radius.md,
   },
   backButtonText: {
-    color: "#FFFFFF",
-    fontWeight: "800",
+    color: colors.white,
+    fontFamily: fonts.body,
+    fontSize: typography.body,
   },
   bottomSpace: {
-    height: 20,
+    height: spacing.xl,
   },
   galleryContainer: {
     width: 220,
     height: 220,
-    borderRadius: 18,
+    borderRadius: radius.lg,
     backgroundColor: colors.surfaceAlt,
     overflow: "hidden",
-    marginBottom: 14,
+    marginBottom: spacing.md,
     position: "relative",
   },
-
   galleryImageWrapper: {
     width: 220,
     height: 220,
     alignItems: "center",
     justifyContent: "center",
   },
-
   galleryImage: {
     width: "100%",
     height: "100%",
   },
-
   galleryCounter: {
     position: "absolute",
-    top: 10,
-    right: 10,
-    backgroundColor: "rgba(0,0,0,0.65)",
-    borderRadius: 12,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
+    top: spacing.sm,
+    right: spacing.sm,
+    backgroundColor: "rgba(40,22,16,0.75)",
+    borderRadius: radius.full,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
   },
-
   galleryCounterText: {
-    color: "#FFFFFF",
-    fontSize: 11,
-    fontWeight: "800",
+    color: colors.white,
+    fontFamily: fonts.english,
+    fontSize: typography.caption,
   },
-
   galleryDots: {
     position: "absolute",
-    bottom: 10,
+    bottom: spacing.sm,
     alignSelf: "center",
     flexDirection: "row",
-    gap: 5,
+    gap: spacing.xs,
   },
-
   galleryDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
     backgroundColor: "rgba(255,255,255,0.55)",
   },
-
   galleryDotActive: {
     width: 17,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.white,
   },
 });

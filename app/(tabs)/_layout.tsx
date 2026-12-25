@@ -7,7 +7,7 @@ import {
   ChartNoAxesCombined,
   ScanLine,
 } from "lucide-react-native";
-import { colors } from "../../src/theme";
+import { colors, fonts, typography } from "../../src/theme";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function TabLayout() {
@@ -19,17 +19,24 @@ export default function TabLayout() {
       <Tabs
         screenOptions={{
           headerShown: false,
-          tabBarActiveTintColor: colors.teal,
+          tabBarActiveTintColor: colors.primary,
           tabBarInactiveTintColor: colors.muted,
           tabBarStyle: {
-            height: 60,
-            paddingTop: 6,
+            height: 66,
+            paddingTop: 8,
             paddingBottom: 5,
+            backgroundColor: colors.surface,
             borderTopColor: colors.border,
+            borderTopWidth: 1,
+            elevation: 0,
           },
           tabBarLabelStyle: {
-            fontSize: 11,
-            fontWeight: "600",
+            fontFamily: fonts.body,
+            fontSize: typography.caption,
+            marginTop: 3,
+          },
+          tabBarItemStyle: {
+            paddingVertical: 2,
           },
         }}
       >
@@ -37,8 +44,12 @@ export default function TabLayout() {
           name="index"
           options={{
             title: "الرئيسية",
-            tabBarIcon: ({ color, size }) => (
-              <LayoutDashboard color={color} size={size} />
+            tabBarIcon: ({ color, size, focused }) => (
+              <LayoutDashboard
+                color={color}
+                size={size}
+                strokeWidth={focused ? 2.5 : 2}
+              />
             ),
           }}
         />
@@ -47,8 +58,12 @@ export default function TabLayout() {
           name="products"
           options={{
             title: "المنتجات",
-            tabBarIcon: ({ color, size }) => (
-              <Package color={color} size={size} />
+            tabBarIcon: ({ color, size, focused }) => (
+              <Package
+                color={color}
+                size={size}
+                strokeWidth={focused ? 2.5 : 2}
+              />
             ),
           }}
         />
@@ -57,8 +72,12 @@ export default function TabLayout() {
           name="scan"
           options={{
             title: "مسح QR",
-            tabBarIcon: ({ color, size }) => (
-              <ScanLine color={color} size={size} />
+            tabBarIcon: ({ color, size, focused }) => (
+              <ScanLine
+                color={color}
+                size={size}
+                strokeWidth={focused ? 2.5 : 2}
+              />
             ),
           }}
         />
@@ -67,8 +86,12 @@ export default function TabLayout() {
           name="movements"
           options={{
             title: "الحركات",
-            tabBarIcon: ({ color, size }) => (
-              <ArrowLeftRight color={color} size={size} />
+            tabBarIcon: ({ color, size, focused }) => (
+              <ArrowLeftRight
+                color={color}
+                size={size}
+                strokeWidth={focused ? 2.5 : 2}
+              />
             ),
           }}
         />
@@ -77,8 +100,12 @@ export default function TabLayout() {
           name="reports"
           options={{
             title: "التقارير",
-            tabBarIcon: ({ color, size }) => (
-              <ChartNoAxesCombined color={color} size={size} />
+            tabBarIcon: ({ color, size, focused }) => (
+              <ChartNoAxesCombined
+                color={color}
+                size={size}
+                strokeWidth={focused ? 2.5 : 2}
+              />
             ),
           }}
         />

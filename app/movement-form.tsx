@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -16,6 +15,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
+
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -35,9 +35,16 @@ import {
   getProduct,
   createMovement,
   getStockByProduct,
+  getProductPhotos,
 } from "../src/db/repository";
 
-import { colors } from "../src/theme";
+import {
+  colors,
+  fonts,
+  spacing,
+  radius,
+  typography,
+} from "../src/theme";
 
 export default function MovementFormScreen() {
   const db = useSQLiteContext();
@@ -154,6 +161,27 @@ export default function MovementFormScreen() {
       );
     }
 
+    if (isSale && sellingPrice <= 0) {
+      Alert.alert(
+        "سعر البيع غير صحيح",
+        "يرجى تحديد سعر بيع للمنتج قبل تسجيل عملية البيع."
+      );
+      return;
+    }
+
+    if (isSale) {
+      const latestStock = await getStockByProduct(db, product.id);
+
+      if (amount > latestStock) {
+        setStock(latestStock);
+        Alert.alert(
+          "الكمية غير متاحة",
+          `المتاح حالياً ${latestStock} فقط. تم تحديث المخزون.`
+        );
+        return;
+      }
+    }
+
     setLoading(true);
 
     try {
@@ -166,12 +194,29 @@ export default function MovementFormScreen() {
 
       router.back();
     } catch (error) {
-      Alert.alert(
-        "لم يتم حفظ الحركة",
-        error instanceof Error
-          ? error.message
-          : "حدث خطأ. حاول مرة أخرى."
-      );
+      const message =
+        error instanceof Error ? error.message : "";
+
+      if (message.startsWith("Insufficient stock")) {
+        const available = message.match(/Available:\s*(\d+)/)?.[1];
+
+        Alert.alert(
+          "الكمية غير متاحة",
+          available
+            ? `المتاح حالياً ${available} فقط.`
+            : "المخزون لا يكفي لإتمام عملية البيع."
+        );
+      } else if (message === "Product is not available.") {
+        Alert.alert(
+          "المنتج غير متاح",
+          "هذا المنتج غير متاح حالياً."
+        );
+      } else {
+        Alert.alert(
+          "لم يتم حفظ الحركة",
+          "حدث خطأ أثناء حفظ الحركة. حاول مرة أخرى."
+        );
+      }
     } finally {
       setLoading(false);
     }
@@ -209,7 +254,11 @@ export default function MovementFormScreen() {
           {/* Header */}
           <View style={styles.topBar}>
             <Pressable
-              style={styles.closeButton}
+              style={({ pressed }) => [
+                styles.closeButton,
+                pressed && styles.pressed,
+                loading && styles.disabledControl,
+              ]}
               onPress={() => router.back()}
               disabled={loading}
             >
@@ -271,9 +320,9 @@ export default function MovementFormScreen() {
               </View>
 
               <View style={styles.productImage}>
-                {product.photo_uri ? (
+                {getProductPhotos(product).length > 0 ? (
                   <Image
-                    source={{ uri: product.photo_uri }}
+                    source={{ uri: getProductPhotos(product)[0] }}
                     style={styles.productPhoto}
                   />
                 ) : (
@@ -317,9 +366,11 @@ export default function MovementFormScreen() {
           <View style={styles.quantityCard}>
             <View style={styles.quantityControl}>
               <Pressable
-                style={[
+                style={({ pressed }) => [
                   styles.quantityButton,
                   styles.minusButton,
+                  pressed && styles.pressed,
+                  (loading || amount <= 0) && styles.disabledControl,
                 ]}
                 onPress={() => changeQuantity(-1)}
                 disabled={loading || amount <= 0}
@@ -340,9 +391,12 @@ export default function MovementFormScreen() {
               />
 
               <Pressable
-                style={[
+                style={({ pressed }) => [
                   styles.quantityButton,
                   { backgroundColor: softAccent },
+                  pressed && styles.pressed,
+                  (loading || (isSale && amount >= stock)) &&
+                  styles.disabledControl,
                 ]}
                 onPress={() => changeQuantity(1)}
                 disabled={loading || (isSale && amount >= stock)}
@@ -601,6 +655,7 @@ function InfoRow({
   );
 }
 
+
 const styles = StyleSheet.create({
   page: {
     flex: 1,
@@ -610,20 +665,21 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    paddingHorizontal: 19,
-    paddingTop: 14,
-    paddingBottom: 35,
+    paddingHorizontal: spacing.screen,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.xxxl,
   },
 
   loadingContainer: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    gap: 12,
+    gap: spacing.md,
   },
   loadingText: {
     color: colors.muted,
-    fontSize: 13,
+    fontFamily: fonts.body,
+    fontSize: typography.body,
   },
 
   topBar: {
@@ -636,9 +692,9 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
   },
   closeButton: {
-    width: 41,
-    height: 41,
-    borderRadius: 13,
+    width: 44,
+    height: 44,
+    borderRadius: radius.md,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
@@ -646,58 +702,59 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   eyebrow: {
-    color: colors.teal,
-    fontSize: 10,
-    fontWeight: "800",
+    color: colors.primary,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
     textAlign: "right",
   },
   title: {
-    color: colors.text,
-    fontSize: 25,
-    fontWeight: "900",
-    marginTop: 4,
+    color: colors.dark,
+    fontFamily: fonts.heading,
+    fontSize: typography.title,
+    marginTop: spacing.xs,
     textAlign: "right",
   },
   subtitleRow: {
     flexDirection: "row",
     justifyContent: "flex-end",
     alignItems: "center",
-    gap: 7,
-    marginTop: 9,
-    marginBottom: 21,
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+    marginBottom: spacing.xl,
   },
   statusDot: {
     width: 7,
     height: 7,
-    borderRadius: 4,
+    borderRadius: radius.full,
   },
   subtitle: {
     color: colors.muted,
-    fontSize: 11,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
     textAlign: "right",
   },
 
   productCard: {
     backgroundColor: colors.surface,
-    borderRadius: 19,
+    borderRadius: radius.xl,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: 16,
-    marginBottom: 25,
+    padding: spacing.lg,
+    marginBottom: spacing.xxl,
   },
   productHeader: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 13,
+    gap: spacing.md,
   },
   productDetails: {
     flex: 1,
     alignItems: "flex-end",
   },
   productName: {
-    color: colors.text,
-    fontSize: 16,
-    fontWeight: "900",
+    color: colors.dark,
+    fontFamily: fonts.heading,
+    fontSize: typography.subtitle,
     textAlign: "right",
   },
   productMetaRow: {
@@ -705,28 +762,30 @@ const styles = StyleSheet.create({
     alignItems: "center",
     flexWrap: "wrap",
     justifyContent: "flex-end",
-    gap: 10,
-    marginTop: 7,
+    gap: spacing.sm,
+    marginTop: spacing.sm,
   },
   metaItem: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: spacing.xs,
   },
   productMeta: {
     color: colors.muted,
-    fontSize: 10,
+    fontFamily: fonts.body,
+    fontSize: typography.caption,
   },
   supplierText: {
     color: colors.muted,
-    fontSize: 10,
-    marginTop: 7,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
+    marginTop: spacing.sm,
     textAlign: "right",
   },
   productImage: {
-    width: 59,
-    height: 59,
-    borderRadius: 15,
+    width: 64,
+    height: 64,
+    borderRadius: radius.lg,
     backgroundColor: colors.tealSoft,
     alignItems: "center",
     justifyContent: "center",
@@ -740,7 +799,7 @@ const styles = StyleSheet.create({
   cardDivider: {
     height: 1,
     backgroundColor: colors.border,
-    marginVertical: 14,
+    marginVertical: spacing.md,
   },
   stockRow: {
     flexDirection: "row",
@@ -752,23 +811,25 @@ const styles = StyleSheet.create({
   },
   stockLabel: {
     color: colors.muted,
-    fontSize: 10,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
   },
   stockValue: {
-    color: colors.text,
-    fontSize: 24,
-    fontWeight: "900",
-    marginTop: 3,
+    color: colors.dark,
+    fontFamily: fonts.english,
+    fontSize: typography.title,
+    marginTop: spacing.xs,
   },
   stockUnit: {
     color: colors.muted,
-    fontSize: 9,
-    marginTop: 2,
+    fontFamily: fonts.body,
+    fontSize: typography.caption,
+    marginTop: spacing.xs,
   },
   stockIcon: {
-    width: 43,
-    height: 43,
-    borderRadius: 13,
+    width: 46,
+    height: 46,
+    borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -777,40 +838,42 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 10,
-    marginTop: 3,
+    marginBottom: spacing.sm,
+    marginTop: spacing.xs,
   },
   sectionTitle: {
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: "900",
+    color: colors.dark,
+    fontFamily: fonts.heading,
+    fontSize: typography.subtitle,
     textAlign: "right",
   },
   sectionHint: {
     color: colors.muted,
-    fontSize: 10,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
   },
   optionalText: {
     color: colors.muted,
-    fontSize: 10,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
   },
 
   quantityCard: {
     backgroundColor: colors.surface,
-    borderRadius: 18,
+    borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: 16,
+    padding: spacing.lg,
   },
   quantityControl: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: spacing.md,
   },
   quantityButton: {
-    width: 53,
-    height: 53,
-    borderRadius: 15,
+    width: 52,
+    height: 52,
+    borderRadius: radius.md,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -822,30 +885,31 @@ const styles = StyleSheet.create({
   quantityInput: {
     flex: 1,
     height: 57,
-    color: colors.text,
-    fontSize: 31,
-    fontWeight: "900",
+    color: colors.dark,
+    fontFamily: fonts.english,
+    fontSize: typography.display,
     textAlign: "center",
     padding: 0,
   },
   quantityUnit: {
     color: colors.muted,
-    fontSize: 10,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
     textAlign: "center",
-    marginTop: 7,
+    marginTop: spacing.sm,
   },
   quickQuantities: {
     flexDirection: "row",
     justifyContent: "center",
     flexWrap: "wrap",
-    gap: 9,
-    marginTop: 17,
+    gap: spacing.sm,
+    marginTop: spacing.lg,
   },
   quickButton: {
     minWidth: 57,
-    paddingHorizontal: 15,
-    paddingVertical: 10,
-    borderRadius: 11,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.md,
     backgroundColor: colors.surfaceAlt,
     borderWidth: 1,
     borderColor: colors.border,
@@ -856,19 +920,19 @@ const styles = StyleSheet.create({
     borderColor: colors.orangeSoft,
   },
   quickButtonText: {
-    color: colors.text,
-    fontSize: 11,
-    fontWeight: "800",
+    color: colors.dark,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
   },
 
   stockPreview: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: colors.surfaceAlt,
-    borderRadius: 15,
-    padding: 14,
-    marginTop: 12,
-    marginBottom: 22,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    marginTop: spacing.md,
+    marginBottom: spacing.xl,
   },
   previewItem: {
     flex: 1,
@@ -876,13 +940,14 @@ const styles = StyleSheet.create({
   },
   previewLabel: {
     color: colors.muted,
-    fontSize: 10,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
   },
   previewValue: {
-    color: colors.text,
-    fontSize: 19,
-    fontWeight: "900",
-    marginTop: 5,
+    color: colors.dark,
+    fontFamily: fonts.english,
+    fontSize: typography.heading,
+    marginTop: spacing.xs,
   },
   previewDivider: {
     width: 1,
@@ -892,21 +957,21 @@ const styles = StyleSheet.create({
 
   summaryCard: {
     backgroundColor: colors.surface,
-    borderRadius: 18,
+    borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: 16,
-    marginBottom: 23,
+    padding: spacing.lg,
+    marginBottom: spacing.xxl,
   },
   summaryHeader: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 11,
+    gap: spacing.md,
   },
   summaryIcon: {
-    width: 39,
-    height: 39,
-    borderRadius: 12,
+    width: 42,
+    height: 42,
+    borderRadius: radius.md,
     backgroundColor: colors.orangeSoft,
     alignItems: "center",
     justifyContent: "center",
@@ -916,47 +981,49 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
   },
   summaryTitle: {
-    color: colors.text,
-    fontSize: 13,
-    fontWeight: "900",
+    color: colors.dark,
+    fontFamily: fonts.heading,
+    fontSize: typography.subtitle,
     textAlign: "right",
   },
   summarySubtitle: {
     color: colors.muted,
-    fontSize: 10,
-    marginTop: 4,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
+    marginTop: spacing.xs,
     textAlign: "right",
   },
   infoRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingVertical: 8,
+    paddingVertical: spacing.sm,
   },
   infoLabel: {
     color: colors.muted,
-    fontSize: 11,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
     textAlign: "right",
   },
   infoValue: {
-    color: colors.text,
-    fontSize: 12,
-    fontWeight: "800",
+    color: colors.dark,
+    fontFamily: fonts.english,
+    fontSize: typography.body,
   },
   profitBox: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 11,
+    gap: spacing.md,
     backgroundColor: colors.tealSoft,
-    padding: 13,
-    borderRadius: 13,
-    marginTop: 9,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    marginTop: spacing.sm,
   },
   profitIcon: {
-    width: 35,
-    height: 35,
-    borderRadius: 10,
-    backgroundColor: "#FFFFFF",
+    width: 38,
+    height: 38,
+    borderRadius: radius.sm,
+    backgroundColor: colors.white,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -966,20 +1033,21 @@ const styles = StyleSheet.create({
   },
   profitLabel: {
     color: colors.teal,
-    fontSize: 10,
-    fontWeight: "700",
+    fontFamily: fonts.body,
+    fontSize: typography.small,
   },
   profitValue: {
     color: colors.teal,
-    fontSize: 19,
-    fontWeight: "900",
-    marginTop: 4,
+    fontFamily: fonts.english,
+    fontSize: typography.heading,
+    marginTop: spacing.xs,
   },
   warning: {
-    color: colors.orange,
-    fontSize: 10,
+    color: colors.danger,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
     textAlign: "right",
-    marginTop: 10,
+    marginTop: spacing.md,
   },
 
   noteInput: {
@@ -987,29 +1055,30 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    paddingTop: 13,
-    paddingBottom: 13,
-    color: colors.text,
-    fontSize: 12,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.md,
+    color: colors.dark,
+    fontFamily: fonts.body,
+    fontSize: typography.body,
     textAlign: "right",
     textAlignVertical: "top",
-    marginBottom: 21,
+    marginBottom: spacing.xl,
   },
 
   saveButton: {
     height: 55,
-    borderRadius: 15,
+    borderRadius: radius.md,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 10,
+    gap: spacing.sm,
   },
   saveText: {
-    color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "900",
+    color: colors.white,
+    fontFamily: fonts.heading,
+    fontSize: typography.subtitle,
   },
   buttonPressed: {
     opacity: 0.8,
@@ -1020,8 +1089,17 @@ const styles = StyleSheet.create({
   },
   footerHint: {
     color: colors.muted,
-    fontSize: 10,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
     textAlign: "center",
-    marginTop: 12,
+    marginTop: spacing.md,
   },
+  pressed: {
+    opacity: 0.7,
+    transform: [{ scale: 0.97 }],
+  },
+  disabledControl: {
+    opacity: 0.4,
+  },
+
 });
