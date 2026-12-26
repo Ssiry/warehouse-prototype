@@ -71,7 +71,7 @@ Do the first upload from the device that has the most complete and correct local
 
 ## 6. Current implementation boundaries
 
-- The backend validates Google ID tokens against the exact shared account and configured OAuth client IDs.
+- The backend validates the initial Google ID token against the exact shared account and configured OAuth client IDs, then issues a signed 30-day app session. The session is stored in the device secure store; users sign in again when it expires. The server-side signing secret is generated automatically in Apps Script properties.
 - Spreadsheet writes are idempotent by operation ID in SyncLedger.
 - The client pushes pending queue operations, pulls cloud changes, and removes acknowledged queue entries only.
 - Product, category, movement, sale, and sale-item records are represented in Sheets.
@@ -87,3 +87,4 @@ Do the first upload from the device that has the most complete and correct local
 - Backend setup is incomplete: verify both Script Properties are saved.
 - Google OAuth redirect error: confirm the Android package/iOS bundle ID and signing certificate fingerprints, then rebuild the app.
 - Apps Script permission prompt: authorize the script while signed into the shared account and redeploy the Web App after code changes.
+- Revoke all app sessions: delete or replace the SESSION_SIGNING_SECRET Script Property; every device will need to sign in again.
