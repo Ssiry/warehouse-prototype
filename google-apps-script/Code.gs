@@ -167,6 +167,7 @@ function route_(body, identity) {
   const action = String(body.action || "");
   if (action === "initialize") return initialize_(identity);
   if (action === "bootstrap") return bootstrap_(body.snapshot || {}, body.deviceId || "unknown");
+  if (action === "mergeSnapshot") return mergeSnapshot_(body.snapshot || {}, body.deviceId || "unknown");
   if (action === "sync") return sync_(body.events || [], Number(body.cursor || 0), body.deviceId || "unknown");
   if (action === "uploadFile") return uploadFile_(body.file || {});
   if (action === "downloadFile") return downloadFile_(String(body.fileId || ""));
@@ -240,6 +241,36 @@ function bootstrap_(snapshot, deviceId) {
   });
   props.setProperty("BOOTSTRAP_COMPLETE", "true");
   return { bootstrapped: true, cursor: ledger.getLastRow() - 1 };
+}
+
+function mergeSnapshot_(snapshot, deviceId) {
+  const props = PropertiesService.getScriptProperties();
+  const spreadsheetId = props.getProperty("SPREADSHEET_ID");
+  if (!spreadsheetId || props.getProperty("BOOTSTRAP_COMPLETE") !== "true") {
+    throw new Error("The first warehouse device must complete the initial cloud bootstrap.");
+  }
+  const ledger = SpreadsheetApp.openById(spreadsheetId).getSheetByName("SyncLedger");
+  const known = ledgerOperationIds_(ledger);
+  const rows = [
+    ["category", snapshot.categories || []],
+    ["product", snapshot.products || []],
+    ["sale", snapshot.sales || []],
+    ["sale_item", snapshot.saleItems || []],
+    ["movement", snapshot.movements || []]
+  ];
+
+  rows.forEach(function (entry) {
+    entry[1].forEach(function (record) {
+      const version = String(record.updated_at || record.created_at || "");
+      const operationId = "merge:" + deviceId + ":" + entry[0] + ":" + record.id + ":" + version;
+      if (known[operationId]) return;
+      applyRecord_(entry[0], "upsert", record);
+      appendLedger_(operationId, entry[0], record.id, "upsert", record, deviceId);
+      known[operationId] = true;
+    });
+  });
+
+  return { merged: true, cursor: ledger.getLastRow() - 1 };
 }
 
 function sync_(events, cursor, deviceId) {
