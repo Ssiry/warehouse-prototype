@@ -140,6 +140,8 @@ export async function createCategory(
     category.created_at
   );
 
+  await enqueue(db, "category", category.id, "create", category);
+
   return category;
 }
 
@@ -695,6 +697,17 @@ export async function createSale(
 
     total = subtotal - input.discount;
 
+    const salePayload = {
+      id: saleId,
+      invoice_number: invoiceNumber,
+      customer_name: customerName,
+      subtotal,
+      discount: input.discount,
+      total,
+      note: input.note?.trim() || null,
+      created_at: timestamp,
+    };
+
     await db.runAsync(
       `INSERT INTO sales (
         id, invoice_number, customer_name,
@@ -710,9 +723,25 @@ export async function createSale(
       timestamp
     );
 
+    await enqueue(db, "sale", saleId, "create", salePayload);
+
     for (const item of preparedItems) {
       const itemId = uid();
       const movementId = uid();
+
+      const saleItemPayload = {
+        id: itemId,
+        sale_id: saleId,
+        product_id: item.product.id,
+        product_name: item.product.name,
+        sku: item.product.sku,
+        barcode: item.product.barcode,
+        quantity: item.quantity,
+        unit_price: item.unit_price,
+        purchase_price: item.product.purchase_price,
+        line_total: item.lineTotal,
+        stock_after: item.stock - item.quantity,
+      };
 
       await db.runAsync(
         `INSERT INTO sale_items (
@@ -732,6 +761,8 @@ export async function createSale(
         item.lineTotal,
         item.stock - item.quantity
       );
+
+      await enqueue(db, "sale_item", itemId, "create", saleItemPayload);
 
       const movementPayload = {
         id: movementId,
