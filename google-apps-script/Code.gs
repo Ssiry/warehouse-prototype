@@ -17,7 +17,7 @@
 
 const VERSION = "1.0.0";
 const TABLES = {
-  categories: {
+  category: {
     sheet: "Categories",
     headers: ["id", "name", "normalized_name", "created_at"]
   },
@@ -144,9 +144,11 @@ function initialize_(identity) {
     props.setProperty("INVOICES_FOLDER_ID", root.createFolder("Invoices").getId());
     props.setProperty("BACKUPS_FOLDER_ID", root.createFolder("Database Backups").getId());
   }
+  const ledger = spreadsheet.getSheetByName("SyncLedger");
   return {
     spreadsheetId: spreadsheetId,
     spreadsheetUrl: spreadsheet.getUrl(),
+    needsBootstrap: ledger.getLastRow() <= 1,
     rootFolderId: rootFolderId,
     email: identity.email,
     version: VERSION
@@ -163,7 +165,7 @@ function bootstrap_(snapshot, deviceId) {
   }
 
   const rows = [
-    ["categories", snapshot.categories || []],
+    ["category", snapshot.categories || []],
     ["product", snapshot.products || []],
     ["movement", snapshot.movements || []],
     ["sale", snapshot.sales || []],
@@ -224,7 +226,12 @@ function sync_(events, cursor, deviceId) {
       };
     });
   }
-  return { changes: changes, cursor: Math.max(cursor, lastRow - 1), hasMore: false };
+  return {
+    changes: changes,
+    cursor: Math.max(cursor, lastRow - 1),
+    acknowledged: events.map(function (event) { return String(event.id || ""); }).filter(Boolean),
+    hasMore: false
+  };
 }
 
 function applyRecord_(entityType, operation, payload) {
