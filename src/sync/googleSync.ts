@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 import * as SecureStore from "expo-secure-store";
+import * as FileSystem from "expo-file-system/legacy";
 import Constants from "expo-constants";
 
 type QueueEvent = { id: string; entity_type: string; entity_id: string; operation: string; payload: string };
@@ -50,18 +51,144 @@ async function callCloud<T>(idToken: string, action: string, values: Record<stri
   return body.result;
 }
 
-async function snapshot(db: SQLiteDatabase) {
-  const [categories, products, movements, sales, saleItems] = await Promise.all([
+async function saveSetting(db: SQLiteDatabase, key: string, value: string) {
+  await db.runAsync(
+    "INSERT INTO app_settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+    key, value
+  );
+}
+
+async function readSetting(db: SQLiteDatabase, key: string) {
+  const row = await db.getFirstAsync<{ value: string }>("SELECT value FROM app_settings WHERE key=?", key);
+  return row?.value || "";
+}
+
+async function localPhotoList(payload: Record<string, unknown>) {
+  let photos: string[] = [];
+  if (Array.isArray(payload.photos)) {
+    photos = payload.photos.filter((item): item is string => typeof item === "string");
+  } else {
+    try {
+      const parsed = JSON.parse(String(payload.photos_json || "[]"));
+      if (Array.isArray(parsed)) photos = parsed.filter((item): item is string => typeof item === "string");
+    } catch {
+      photos = [];
+    }
+  }
+  if (!photos.length && typeof payload.photo_uri === "string" && payload.photo_uri) {
+    photos = [payload.photo_uri];
+  }
+  return photos;
+}
+
+async function prepareProductPayload(
+  db: SQLiteDatabase,
+  idToken: string,
+  source: Record<string, unknown>
+) {
+  const payload = { ...source };
+  const productId = String(payload.id || "");
+  const photos = await localPhotoList(payload);
+  let cache: Array<{ uri: string; fileId: string }> = [];
+  try {
+    cache = JSON.parse(await readSetting(db, "cloud_photo_map_" + productId) || "[]");
+  } catch {
+    cache = [];
+  }
+
+  const fileIds: string[] = [];
+  for (let index = 0; index < photos.length; index++) {
+    const uri = photos[index];
+    if (!uri.startsWith("file://")) continue;
+    let cached = cache.find((entry) => entry.uri === uri);
+    if (!cached) {
+      const info = await FileSystem.getInfoAsync(uri);
+      if (!info.exists) throw new Error("إحدى صور المنتج غير موجودة على هذا الجهاز.");
+      if ((info.size || 0) > 6 * 1024 * 1024) {
+        throw new Error("حجم صورة المنتج أكبر من 6 ميجابايت. قلّل حجم الصورة ثم أعد المزامنة.");
+      }
+      const base64 = await FileSystem.readAsStringAsync(uri, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+      const extension = (uri.split(".").pop() || "jpg").split("?")[0].toLowerCase();
+      const mimeType = extension === "png" ? "image/png" : extension === "webp" ? "image/webp" : "image/jpeg";
+      const uploaded = await callCloud<{ fileId: string }>(idToken, "uploadFile", {
+        file: {
+          name: productId + "-" + index + "." + extension,
+          mimeType,
+          base64,
+          kind: "product",
+        },
+      });
+      cached = { uri, fileId: uploaded.fileId };
+      cache = cache.filter((entry) => entry.uri !== uri);
+      cache.push(cached);
+      await saveSetting(db, "cloud_photo_map_" + productId, JSON.stringify(cache));
+    }
+    fileIds.push(cached.fileId);
+  }
+
+  payload.photos_drive_json = JSON.stringify(fileIds);
+  payload.photos_json = "[]";
+  payload.photo_uri = null;
+  payload.photos = [];
+  return payload;
+}
+
+async function restoreProductPhotos(
+  db: SQLiteDatabase,
+  idToken: string,
+  payload: Record<string, unknown>
+) {
+  let fileIds: string[] = [];
+  try {
+    const parsed = JSON.parse(String(payload.photos_drive_json || "[]"));
+    if (Array.isArray(parsed)) fileIds = parsed.filter((item): item is string => typeof item === "string");
+  } catch {
+    fileIds = [];
+  }
+
+  const localUris: string[] = [];
+  for (const fileId of fileIds) {
+    const key = "cloud_file_" + fileId;
+    let uri = await readSetting(db, key);
+    if (uri) {
+      const info = await FileSystem.getInfoAsync(uri);
+      if (!info.exists) uri = "";
+    }
+    if (!uri) {
+      const downloaded = await callCloud<{ base64: string; mimeType: string; name: string }>(
+        idToken, "downloadFile", { fileId }
+      );
+      const directory = (FileSystem.documentDirectory || "") + "flashlight-product-images/";
+      await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
+      const extension = downloaded.mimeType === "image/png" ? "png" :
+        downloaded.mimeType === "image/webp" ? "webp" : "jpg";
+      uri = directory + fileId + "." + extension;
+      await FileSystem.writeAsStringAsync(uri, downloaded.base64, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+      await saveSetting(db, key, uri);
+    }
+    localUris.push(uri);
+  }
+  return localUris;
+}
+
+async function snapshot(db: SQLiteDatabase, idToken: string) {
+  const [categories, rawProducts, movements, sales, saleItems] = await Promise.all([
     db.getAllAsync<Record<string, unknown>>("SELECT * FROM categories ORDER BY created_at"),
     db.getAllAsync<Record<string, unknown>>("SELECT * FROM products ORDER BY created_at"),
     db.getAllAsync<Record<string, unknown>>("SELECT * FROM stock_movements ORDER BY created_at"),
     db.getAllAsync<Record<string, unknown>>("SELECT * FROM sales ORDER BY created_at"),
     db.getAllAsync<Record<string, unknown>>("SELECT * FROM sale_items ORDER BY rowid"),
   ]);
+  const products = [];
+  for (const product of rawProducts) products.push(await prepareProductPayload(db, idToken, product));
   return { categories, products, movements, sales, saleItems };
 }
 
-async function applyChange(db: SQLiteDatabase, change: CloudChange) {
+async function applyChange(db: SQLiteDatabase, idToken: string, change: CloudChange) {
   const p = change.payload || {};
   const v = (key: string, fallback: unknown = null) => p[key] === undefined ? fallback : p[key];
 
@@ -76,6 +203,8 @@ async function applyChange(db: SQLiteDatabase, change: CloudChange) {
   }
 
   if (change.entityType === "product") {
+    const localPhotos = await restoreProductPhotos(db, idToken, p);
+    const photosJson = JSON.stringify(localPhotos);
     await db.runAsync(
       "INSERT INTO products (id,name,sku,barcode,category,photo_uri,photos_json,supplier_name,purchase_price,selling_price,unit,minimum_stock,is_active,created_at,updated_at) " +
       "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET " +
@@ -83,7 +212,7 @@ async function applyChange(db: SQLiteDatabase, change: CloudChange) {
       "photos_json=excluded.photos_json,supplier_name=excluded.supplier_name,purchase_price=excluded.purchase_price," +
       "selling_price=excluded.selling_price,unit=excluded.unit,minimum_stock=excluded.minimum_stock,is_active=excluded.is_active,updated_at=excluded.updated_at",
       String(v("id", change.entityId)), String(v("name", "")), v("sku"), v("barcode"), v("category"),
-      v("photo_uri"), String(v("photos_json", "[]")), String(v("supplier_name", "")),
+      localPhotos[0] || null, photosJson, String(v("supplier_name", "")),
       Number(v("purchase_price", 0)), Number(v("selling_price", 0)), String(v("unit", "pcs")),
       Number(v("minimum_stock", 0)), Number(v("is_active", 1)),
       String(v("created_at", new Date().toISOString())), String(v("updated_at", new Date().toISOString()))
@@ -147,7 +276,7 @@ export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: strin
   let uploaded = 0;
 
   if (initialized.needsBootstrap) {
-    const initial = await snapshot(db);
+    const initial = await snapshot(db, idToken);
     const result = await callCloud<{ cursor: number; bootstrapped: boolean }>(
       idToken, "bootstrap", { snapshot: initial, deviceId: currentDevice }
     );
@@ -162,7 +291,7 @@ export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: strin
     const pulled = await callCloud<{ changes: CloudChange[]; cursor: number }>(
       idToken, "sync", { events: [], cursor, deviceId: currentDevice }
     );
-    await applyChanges(db, pulled.changes);
+    await applyChanges(db, idToken, pulled.changes);
     downloaded += pulled.changes.length;
     cursor = pulled.cursor;
     await saveCursor(db, cursor);
@@ -199,7 +328,7 @@ export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: strin
   const finalPull = await callCloud<{ changes: CloudChange[]; cursor: number }>(
     idToken, "sync", { events: [], cursor, deviceId: currentDevice }
   );
-  await applyChanges(db, finalPull.changes);
+  await applyChanges(db, idToken, finalPull.changes);
   downloaded += finalPull.changes.length;
   await saveCursor(db, finalPull.cursor);
 
