@@ -2,6 +2,7 @@ import type { SQLiteDatabase } from "expo-sqlite";
 import * as SecureStore from "expo-secure-store";
 import * as FileSystem from "expo-file-system/legacy";
 import Constants from "expo-constants";
+import { setSalePdfDriveId } from "../db/repository";
 
 type QueueEvent = { id: string; entity_type: string; entity_id: string; operation: string; payload: string };
 type CloudChange = { cursor: number; operationId: string; entityType: string; entityId: string; operation: string; payload: Record<string, unknown>; deviceId: string };
@@ -189,6 +190,42 @@ async function snapshot(db: SQLiteDatabase, idToken: string) {
   return { categories, products, movements, sales, saleItems };
 }
 
+async function uploadPendingInvoicePdfs(db: SQLiteDatabase, idToken: string) {
+  const pending = await db.getAllAsync<{ key: string; value: string }>(
+    "SELECT key, value FROM app_settings WHERE key LIKE 'invoice_pdf_pending_%'"
+  );
+
+  for (const row of pending) {
+    let item: { saleId: string; invoiceNumber: string; uri: string };
+    try {
+      item = JSON.parse(row.value);
+    } catch {
+      throw new Error("بيانات إحدى فواتير PDF المحفوظة غير صالحة.");
+    }
+
+    const info = await FileSystem.getInfoAsync(item.uri);
+    if (!info.exists) throw new Error("ملف PDF للفاتورة " + item.invoiceNumber + " غير موجود.");
+    if ((info.size || 0) > 6 * 1024 * 1024) {
+      throw new Error("ملف الفاتورة " + item.invoiceNumber + " أكبر من 6 ميجابايت.");
+    }
+
+    const base64 = await FileSystem.readAsStringAsync(item.uri, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+    const uploaded = await callCloud<{ fileId: string }>(idToken, "uploadFile", {
+      file: {
+        name: item.invoiceNumber + ".pdf",
+        mimeType: "application/pdf",
+        base64,
+        kind: "invoice",
+      },
+    });
+
+    await setSalePdfDriveId(db, item.saleId, uploaded.fileId);
+    await db.runAsync("DELETE FROM app_settings WHERE key = ?", row.key);
+  }
+}
+
 async function applyChange(db: SQLiteDatabase, idToken: string, change: CloudChange) {
   const p = change.payload || {};
   const v = (key: string, fallback: unknown = null) => p[key] === undefined ? fallback : p[key];
@@ -272,6 +309,7 @@ export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: strin
   if (!idToken) throw new Error("سجّل الدخول بحساب Google المشترك أولاً.");
   const currentDevice = await deviceId();
   const initialized = await callCloud<{ spreadsheetUrl: string; needsBootstrap: boolean }>(idToken, "initialize");
+  await uploadPendingInvoicePdfs(db, idToken);
   let cursor = await cursorValue(db);
   let downloaded = 0;
   let uploaded = 0;
