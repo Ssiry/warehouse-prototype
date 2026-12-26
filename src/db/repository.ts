@@ -988,6 +988,43 @@ export async function deleteSale(
   });
 }
 
+export async function setSalePdfDriveId(
+  db: SQLiteDatabase,
+  saleId: string,
+  fileId: string
+): Promise<void> {
+  await db.withTransactionAsync(async () => {
+    const sale = await db.getFirstAsync<{
+      id: string;
+      invoice_number: string;
+      customer_name: string;
+      subtotal: number;
+      discount: number;
+      total: number;
+      note: string | null;
+      created_at: string;
+    }>(
+      `SELECT id, invoice_number, customer_name, subtotal, discount,
+              total, note, created_at
+       FROM sales WHERE id = ?`,
+      saleId
+    );
+
+    if (!sale) return;
+
+    await db.runAsync(
+      "UPDATE sales SET pdf_drive_id = ? WHERE id = ?",
+      fileId,
+      saleId
+    );
+
+    await enqueue(db, "sale", saleId, "update", {
+      ...sale,
+      pdf_drive_id: fileId,
+    });
+  });
+}
+
 export type SaleSummary = {
   id: string;
   invoice_number: string;
