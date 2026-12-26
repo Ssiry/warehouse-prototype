@@ -36,9 +36,9 @@ export default function CloudSyncScreen() {
   );
 
   const [request, response, promptAsync] = useIdTokenAuthRequest({
-    webClientId: googleConfig.webClientId || undefined,
-    iosClientId: googleConfig.iosClientId || undefined,
-    androidClientId: googleConfig.androidClientId || undefined,
+    webClientId: googleConfig.webClientId || "not-configured.apps.googleusercontent.com",
+    iosClientId: googleConfig.iosClientId || "not-configured.apps.googleusercontent.com",
+    androidClientId: googleConfig.androidClientId || "not-configured.apps.googleusercontent.com",
     scopes: ["openid", "email", "profile"],
     extraParams: { prompt: "select_account" },
   });
