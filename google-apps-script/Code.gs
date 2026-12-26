@@ -201,7 +201,6 @@ function initialize_(identity) {
     props.setProperty("ROOT_FOLDER_ID", rootFolderId);
     props.setProperty("PRODUCT_IMAGES_FOLDER_ID", root.createFolder("Product Images").getId());
     props.setProperty("INVOICES_FOLDER_ID", root.createFolder("Invoices").getId());
-    props.setProperty("BACKUPS_FOLDER_ID", root.createFolder("Database Backups").getId());
   }
   DriveApp.getFileById(spreadsheetId).moveTo(DriveApp.getFolderById(rootFolderId));
   const ledger = spreadsheet.getSheetByName("SyncLedger");
