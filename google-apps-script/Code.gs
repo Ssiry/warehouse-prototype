@@ -41,7 +41,7 @@ const TABLES = {
     sheet: "Sales",
     headers: [
       "id", "invoice_number", "customer_name", "subtotal", "discount",
-      "total", "note", "created_at", "pdf_drive_id"
+      "total", "note", "created_at", "pdf_drive_id", "pdf_drive_url"
     ]
   },
   sale_item: {
@@ -237,6 +237,9 @@ function sync_(events, cursor, deviceId) {
 }
 
 function applyRecord_(entityType, operation, payload) {
+  if (entityType === "sale" && payload.pdf_drive_id) {
+    payload.pdf_drive_url = "https://drive.google.com/file/d/" + payload.pdf_drive_id + "/view";
+  }
   const table = TABLES[entityType];
   if (!table) throw new Error("Unsupported entity type: " + entityType);
   if (operation === "delete") {
