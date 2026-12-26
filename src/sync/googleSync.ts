@@ -43,7 +43,7 @@ async function callCloud<T>(idToken: string, action: string, values: Record<stri
   const response = await fetch(endpoint(), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action, idToken, ...values }),
+    body: JSON.stringify({ action, ...(idToken.startsWith("fls.") ? { sessionToken: idToken } : { idToken }), ...values }),
   });
   const body = await response.json() as { ok?: boolean; result?: T; error?: string };
   if (!response.ok || !body.ok || body.result === undefined) {
@@ -332,14 +332,15 @@ async function applyChanges(db: SQLiteDatabase, idToken: string, changes: CloudC
 export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: string) {
   if (!idToken) throw new Error("سجّل الدخول بحساب Google المشترك أولاً.");
   const currentDevice = await deviceId();
-  const initialized = await callCloud<{ spreadsheetUrl: string; needsBootstrap: boolean }>(idToken, "initialize");
-  await uploadPendingInvoicePdfs(db, idToken);
+  const initialized = await callCloud<{ spreadsheetUrl: string; needsBootstrap: boolean; sessionToken?: string }>(idToken, "initialize");
+  const authToken = initialized.sessionToken || idToken;
+  await uploadPendingInvoicePdfs(db, authToken);
   let cursor = await cursorValue(db);
   let downloaded = 0;
   let uploaded = 0;
 
   if (initialized.needsBootstrap) {
-    const initial = await snapshot(db, idToken);
+    const initial = await snapshot(db, authToken);
     const initialCount =
       initial.categories.length +
       initial.products.length +
@@ -350,7 +351,7 @@ export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: strin
       throw new Error("لا توجد بيانات مخزن على هذا الجهاز. ابدأ المزامنة أولاً من الجهاز الذي يحتوي على بيانات المخزن الحالية.");
     }
     const result = await callCloud<{ cursor: number; bootstrapped: boolean }>(
-      idToken, "bootstrap", { snapshot: initial, deviceId: currentDevice }
+      authToken, "bootstrap", { snapshot: initial, deviceId: currentDevice }
     );
     if (result.bootstrapped) {
       cursor = result.cursor;
@@ -361,7 +362,7 @@ export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: strin
   } else if (cursor === 0) {
     // A newly connected device must receive the cloud history before pushing local pending changes.
     const pulled = await callCloud<{ changes: CloudChange[]; cursor: number }>(
-      idToken, "sync", { events: [], cursor, deviceId: currentDevice }
+      authToken, "sync", { events: [], cursor, deviceId: currentDevice }
     );
     await applyChanges(db, idToken, pulled.changes);
     downloaded += pulled.changes.length;
@@ -404,5 +405,5 @@ export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: strin
   downloaded += finalPull.changes.length;
   await saveCursor(db, finalPull.cursor);
 
-  return { uploaded, downloaded, spreadsheetUrl: initialized.spreadsheetUrl };
+  return { uploaded, downloaded, spreadsheetUrl: initialized.spreadsheetUrl, sessionToken: authToken };
 }
