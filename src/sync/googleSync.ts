@@ -124,6 +124,7 @@ async function prepareProductPayload(
       cache = cache.filter((entry) => entry.uri !== uri);
       cache.push(cached);
       await saveSetting(db, "cloud_photo_map_" + productId, JSON.stringify(cache));
+      await saveSetting(db, "cloud_file_" + uploaded.fileId, uri);
     }
     fileIds.push(cached.fileId);
   }
