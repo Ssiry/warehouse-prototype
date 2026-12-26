@@ -334,6 +334,9 @@ export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: strin
   const currentDevice = await deviceId();
   const initialized = await callCloud<{ spreadsheetUrl: string; needsBootstrap: boolean; sessionToken?: string }>(idToken, "initialize");
   const authToken = initialized.sessionToken || idToken;
+  if (authToken !== idToken) {
+    await SecureStore.setItemAsync("flashlight_google_id_token", authToken);
+  }
   await uploadPendingInvoicePdfs(db, authToken);
   let cursor = await cursorValue(db);
   let downloaded = 0;
