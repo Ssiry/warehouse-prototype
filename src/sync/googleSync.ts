@@ -173,6 +173,19 @@ async function restoreProductPhotos(
       await saveSetting(db, key, uri);
     }
     localUris.push(uri);
+
+    const productId = String(payload.id || "");
+    if (productId) {
+      let photoMap: Array<{ uri: string; fileId: string }> = [];
+      try {
+        photoMap = JSON.parse(await readSetting(db, "cloud_photo_map_" + productId) || "[]");
+      } catch {
+        photoMap = [];
+      }
+      photoMap = photoMap.filter((entry) => entry.fileId !== fileId && entry.uri !== uri);
+      photoMap.push({ uri, fileId });
+      await saveSetting(db, "cloud_photo_map_" + productId, JSON.stringify(photoMap));
+    }
   }
   return localUris;
 }
