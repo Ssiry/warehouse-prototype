@@ -148,7 +148,7 @@ function initialize_(identity) {
   return {
     spreadsheetId: spreadsheetId,
     spreadsheetUrl: spreadsheet.getUrl(),
-    needsBootstrap: ledger.getLastRow() <= 1,
+    needsBootstrap: props.getProperty("BOOTSTRAP_COMPLETE") !== "true",
     rootFolderId: rootFolderId,
     email: identity.email,
     version: VERSION
@@ -160,7 +160,7 @@ function bootstrap_(snapshot, deviceId) {
   const spreadsheetId = props.getProperty("SPREADSHEET_ID");
   if (!spreadsheetId) throw new Error("Run initialize before bootstrap.");
   const ledger = SpreadsheetApp.openById(spreadsheetId).getSheetByName("SyncLedger");
-  if (ledger.getLastRow() > 1) {
+  if (props.getProperty("BOOTSTRAP_COMPLETE") === "true") {
     return { skipped: true, reason: "Cloud history already exists.", cursor: ledger.getLastRow() - 1 };
   }
 
@@ -177,6 +177,7 @@ function bootstrap_(snapshot, deviceId) {
       appendLedger_(record.id, entry[0], record.id, "upsert", record, deviceId);
     });
   });
+  props.setProperty("BOOTSTRAP_COMPLETE", "true");
   return { bootstrapped: true, cursor: ledger.getLastRow() - 1 };
 }
 
