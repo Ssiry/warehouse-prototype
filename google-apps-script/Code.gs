@@ -165,12 +165,13 @@ function bootstrap_(snapshot, deviceId) {
     return { skipped: true, reason: "Cloud history already exists.", cursor: ledger.getLastRow() - 1 };
   }
 
+  // Preserve foreign-key order when other devices replay the initial history.
   const rows = [
     ["category", snapshot.categories || []],
     ["product", snapshot.products || []],
-    ["movement", snapshot.movements || []],
     ["sale", snapshot.sales || []],
-    ["sale_item", snapshot.saleItems || []]
+    ["sale_item", snapshot.saleItems || []],
+    ["movement", snapshot.movements || []]
   ];
   rows.forEach(function (entry) {
     entry[1].forEach(function (record) {
