@@ -400,7 +400,7 @@ export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: strin
   // Merge pre-existing records from this device once, without deleting cloud data.
   if (await readSetting(db, "google_sync_snapshot_merged") !== "1") {
     const localSnapshot = await snapshot(db, authToken);
-    await callCloud(idToken, "mergeSnapshot", {
+    await callCloud(authToken, "mergeSnapshot", {
       snapshot: localSnapshot,
       deviceId: currentDevice,
     });
