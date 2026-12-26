@@ -329,6 +329,33 @@ async function applyChanges(db: SQLiteDatabase, idToken: string, changes: CloudC
   for (const change of changes) await applyChange(db, idToken, change);
 }
 
+async function pullAllChanges(
+  db: SQLiteDatabase,
+  authToken: string,
+  currentDevice: string,
+  startingCursor: number
+) {
+  let cursor = startingCursor;
+  let downloaded = 0;
+
+  for (let page = 0; page < 100; page++) {
+    const result = await callCloud<{
+      changes: CloudChange[];
+      cursor: number;
+      hasMore: boolean;
+    }>(authToken, "sync", { events: [], cursor, deviceId: currentDevice });
+
+    await applyChanges(db, authToken, result.changes);
+    downloaded += result.changes.length;
+    cursor = result.cursor;
+
+    if (!result.hasMore || result.changes.length === 0) break;
+  }
+
+  await saveCursor(db, cursor);
+  return { cursor, downloaded };
+}
+
 export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: string) {
   if (!idToken) throw new Error("سجّل الدخول بحساب Google المشترك أولاً.");
   const currentDevice = await deviceId();
@@ -364,13 +391,9 @@ export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: strin
     }
   } else if (cursor === 0) {
     // A newly connected device must receive the cloud history before pushing local pending changes.
-    const pulled = await callCloud<{ changes: CloudChange[]; cursor: number }>(
-      authToken, "sync", { events: [], cursor, deviceId: currentDevice }
-    );
-    await applyChanges(db, authToken, pulled.changes);
-    downloaded += pulled.changes.length;
+    const pulled = await pullAllChanges(db, authToken, currentDevice, cursor);
+    downloaded += pulled.downloaded;
     cursor = pulled.cursor;
-    await saveCursor(db, cursor);
   }
 
   for (let batch = 0; batch < 10; batch++) {
@@ -394,12 +417,18 @@ export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: strin
       changes: CloudChange[];
       cursor: number;
       acknowledged: string[];
+      hasMore: boolean;
     }>(authToken, "sync", { events: outgoing, cursor, deviceId: currentDevice });
 
     await applyChanges(db, authToken, result.changes);
     downloaded += result.changes.length;
     cursor = result.cursor;
     await saveCursor(db, cursor);
+    if (result.hasMore) {
+      const pulled = await pullAllChanges(db, authToken, currentDevice, cursor);
+      downloaded += pulled.downloaded;
+      cursor = pulled.cursor;
+    }
 
     const acknowledged = new Set(result.acknowledged || []);
     for (const event of queue) {
@@ -411,12 +440,9 @@ export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: strin
     if (acknowledged.size === 0) break;
   }
 
-  const finalPull = await callCloud<{ changes: CloudChange[]; cursor: number }>(
-    authToken, "sync", { events: [], cursor, deviceId: currentDevice }
-  );
-  await applyChanges(db, authToken, finalPull.changes);
-  downloaded += finalPull.changes.length;
-  await saveCursor(db, finalPull.cursor);
+  const finalPull = await pullAllChanges(db, authToken, currentDevice, cursor);
+  downloaded += finalPull.downloaded;
+  cursor = finalPull.cursor;
 
   return { uploaded, downloaded, spreadsheetUrl: initialized.spreadsheetUrl, sessionToken: authToken };
 }
