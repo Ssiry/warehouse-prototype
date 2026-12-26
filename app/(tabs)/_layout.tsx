@@ -7,6 +7,7 @@ import {
   ChartNoAxesCombined,
   ScanLine,
   Receipt,
+  Cloud,
 } from "lucide-react-native";
 import { colors, fonts, typography } from "../../src/theme";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -117,6 +118,16 @@ export default function TabLayout() {
             title: "المبيعات",
             tabBarIcon: ({ color, size }) => (
               <Receipt color={color} size={size} />
+            ),
+          }}
+        />
+
+        <Tabs.Screen
+          name="cloud"
+          options={{
+            title: "Google",
+            tabBarIcon: ({ color, size, focused }) => (
+              <Cloud color={color} size={size} strokeWidth={focused ? 2.5 : 2} />
             ),
           }}
         />
