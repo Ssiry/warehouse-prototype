@@ -3,13 +3,12 @@ import {
   ActivityIndicator, Alert, Linking, Pressable, ScrollView,
   StyleSheet, Text, View,
 } from "react-native";
-import { useSQLiteContext } from "expo-sqlite";
 import Constants from "expo-constants";
 import * as WebBrowser from "expo-web-browser";
 import { useIdTokenAuthRequest } from "expo-auth-session/providers/google";
 import { Cloud, CloudUpload, FileSpreadsheet, RefreshCw, ShieldCheck } from "lucide-react-native";
 import { colors, fonts } from "../../src/theme";
-import { syncWarehouseWithGoogle } from "../../src/sync/googleSync";
+import { useGoogleSync } from "../../src/sync/GoogleSyncProvider";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -22,13 +21,8 @@ type GoogleConfig = {
 const googleConfig = (Constants.expoConfig?.extra?.googleSync || {}) as GoogleConfig;
 
 export default function CloudSyncScreen() {
-  const db = useSQLiteContext();
-  const [idToken, setIdToken] = useState("");
-  const [accountEmail, setAccountEmail] = useState("");
-  const [busy, setBusy] = useState(false);
+  const { idToken, setIdToken, clearIdToken, syncNow, syncing, online, lastResult, error } = useGoogleSync();
   const [message, setMessage] = useState("اربط حساب Google المشترك لبدء المزامنة.");
-  const [spreadsheetUrl, setSpreadsheetUrl] = useState("");
-  const [lastResult, setLastResult] = useState("");
 
   const configured = Boolean(
     googleConfig.appsScriptUrl && googleConfig.webClientId &&
@@ -50,10 +44,9 @@ export default function CloudSyncScreen() {
       setMessage("لم يرجع Google رمز تسجيل الدخول. حاول مرة أخرى.");
       return;
     }
-    setIdToken(token);
-    setAccountEmail(response.params?.email || "حساب Google متصل");
-    setMessage("تم تسجيل الدخول. يمكنك بدء المزامنة.");
-  }, [response]);
+    void setIdToken(token);
+    setMessage("تم ربط حساب Google المشترك. ستبدأ المزامنة تلقائيًا عند توفر الإنترنت.");
+  }, [response, setIdToken]);
 
   const connectGoogle = async () => {
     if (!configured) {
@@ -62,32 +55,18 @@ export default function CloudSyncScreen() {
     }
     try {
       await promptAsync();
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "تعذر فتح تسجيل الدخول.");
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : "تعذر فتح تسجيل الدخول.");
     }
   };
 
-  const syncNow = async () => {
-    if (!idToken) {
-      Alert.alert("تسجيل الدخول مطلوب", "اربط حساب Google المشترك أولاً.");
-      return;
-    }
-    setBusy(true);
-    setMessage("جاري مزامنة البيانات...");
-    setLastResult("");
-    try {
-      const result = await syncWarehouseWithGoogle(db, idToken);
-      setSpreadsheetUrl(result.spreadsheetUrl);
-      setLastResult("تم رفع " + result.uploaded + " عملية واستقبال " + result.downloaded + " تحديث.");
-      setMessage("المزامنة اكتملت بنجاح.");
-    } catch (error) {
-      const errorText = error instanceof Error ? error.message : "حدث خطأ أثناء المزامنة.";
-      setMessage(errorText);
-      if (/expired|invalid|sign-in|token/i.test(errorText)) setIdToken("");
-    } finally {
-      setBusy(false);
-    }
+  const manualSync = async () => {
+    const result = await syncNow();
+    if (result) setMessage("اكتملت المزامنة بنجاح.");
+    else if (!online) setMessage("لا يوجد اتصال بالإنترنت. ستتم المزامنة عند عودة الاتصال.");
   };
+
+  const spreadsheetUrl = lastResult?.spreadsheetUrl || "";
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
@@ -95,7 +74,7 @@ export default function CloudSyncScreen() {
         <View style={styles.heroIcon}><Cloud size={30} color={colors.primary} /></View>
         <Text style={styles.title}>المزامنة السحابية</Text>
         <Text style={styles.subtitle}>
-          اربط جميع أجهزة المخزن بحساب Google واحد لمشاركة المنتجات والفواتير وحركات المخزون.
+          جميع أجهزة المخزن تستخدم حساب Google واحدًا وتتبادل بيانات المنتجات والفواتير وحركات المخزون.
         </Text>
       </View>
 
@@ -105,39 +84,53 @@ export default function CloudSyncScreen() {
           <Text style={styles.cardTitle}>حساب المخزن المشترك</Text>
         </View>
         <Text style={styles.body}>
-          يجب تسجيل الدخول بنفس حساب Google على كل الأجهزة. لا تستخدم حسابات شخصية مختلفة.
+          سجّل الدخول بنفس حساب Google على كل الأجهزة. لا تستخدم حسابات شخصية مختلفة.
         </Text>
         <View style={styles.status}>
           <View style={[styles.dot, { backgroundColor: idToken ? colors.success : colors.warning }]} />
-          <Text style={styles.statusText}>{idToken ? accountEmail : "غير متصل"}</Text>
+          <Text style={styles.statusText}>{idToken ? "حساب Google متصل" : "غير متصل"}</Text>
         </View>
         <Pressable
-          disabled={!request || busy}
+          disabled={!request || syncing}
           onPress={connectGoogle}
-          style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed, (!request || busy) && styles.disabled]}
+          style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed, (!request || syncing) && styles.disabled]}
         >
-          <Text style={styles.primaryButtonText}>{idToken ? "تسجيل الدخول مرة أخرى" : "ربط حساب Google"}</Text>
+          <Text style={styles.primaryButtonText}>{idToken ? "تغيير / إعادة ربط الحساب" : "ربط حساب Google"}</Text>
         </Pressable>
+        {idToken && (
+          <Pressable onPress={() => void clearIdToken()} style={styles.secondaryButton}>
+            <Text style={styles.secondaryText}>فصل الحساب من هذا الجهاز</Text>
+          </Pressable>
+        )}
       </View>
 
       <View style={styles.card}>
         <View style={styles.row}>
           <CloudUpload size={22} color={colors.primary} />
-          <Text style={styles.cardTitle}>مزامنة البيانات</Text>
+          <Text style={styles.cardTitle}>حالة المزامنة</Text>
+        </View>
+        <View style={styles.status}>
+          <View style={[styles.dot, { backgroundColor: online ? colors.success : colors.warning }]} />
+          <Text style={styles.statusText}>{online ? "متصل بالإنترنت" : "غير متصل بالإنترنت"}</Text>
         </View>
         <Text style={styles.body}>
-          تُحفظ التغييرات محليًا أولاً. بعد تأكيد Google استلام العملية، تُحذف من قائمة الانتظار فقط، ولا تُحذف المنتجات أو الفواتير من الهاتف.
+          تتم المزامنة تلقائيًا كل فترة عند وجود اتصال. تحفظ البيانات محليًا أولًا، وبعد تأكيد Google استلامها تُحذف من قائمة الانتظار فقط، ولا تُحذف من قاعدة بيانات الهاتف.
         </Text>
         <Pressable
-          disabled={!idToken || busy}
-          onPress={syncNow}
-          style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed, (!idToken || busy) && styles.disabled]}
+          disabled={!idToken || syncing || !online}
+          onPress={manualSync}
+          style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed, (!idToken || syncing || !online) && styles.disabled]}
         >
-          {busy ? <ActivityIndicator color="#FFFFFF" /> : <RefreshCw size={18} color="#FFFFFF" />}
-          <Text style={styles.primaryButtonText}>{busy ? "جاري المزامنة..." : "مزامنة الآن"}</Text>
+          {syncing ? <ActivityIndicator color="#FFFFFF" /> : <RefreshCw size={18} color="#FFFFFF" />}
+          <Text style={styles.primaryButtonText}>{syncing ? "جاري المزامنة..." : "مزامنة الآن"}</Text>
         </Pressable>
-        <Text style={styles.message}>{message}</Text>
-        {!!lastResult && <Text style={styles.successText}>{lastResult}</Text>}
+        {!!error && <Text style={styles.errorText}>{error}</Text>}
+        {!!message && <Text style={styles.message}>{message}</Text>}
+        {!!lastResult && (
+          <Text style={styles.successText}>
+            آخر نتيجة: رفع {lastResult.uploaded} عملية، واستقبال {lastResult.downloaded} تحديث.
+          </Text>
+        )}
       </View>
 
       <View style={styles.card}>
@@ -159,7 +152,7 @@ export default function CloudSyncScreen() {
         <View style={styles.warningBox}>
           <Text style={styles.warningTitle}>يلزم إعداد Google مرة واحدة</Text>
           <Text style={styles.warningText}>
-            رابط Apps Script ومعرّفات OAuth غير مضافة بعد. ستجد خطوات الإعداد في ملف GOOGLE_SYNC_SETUP.md داخل المستودع.
+            رابط Apps Script ومعرّفات OAuth غير مضافة بعد. اتبع خطوات GOOGLE_SYNC_SETUP.md داخل المستودع.
           </Text>
         </View>
       )}
@@ -183,10 +176,13 @@ const styles = StyleSheet.create({
   statusText: { color: colors.dark, fontFamily: fonts.body, fontSize: 13 },
   primaryButton: { minHeight: 48, borderRadius: 12, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 9, paddingHorizontal: 14 },
   primaryButtonText: { color: "#FFFFFF", fontFamily: fonts.heading, fontSize: 15 },
+  secondaryButton: { minHeight: 40, borderRadius: 10, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
+  secondaryText: { color: colors.muted, fontFamily: fonts.body, fontSize: 13 },
   pressed: { opacity: 0.82 },
   disabled: { opacity: 0.45 },
   message: { color: colors.muted, fontFamily: fonts.body, fontSize: 12, lineHeight: 19 },
   successText: { color: colors.success, fontFamily: fonts.body, fontSize: 13 },
+  errorText: { color: colors.danger, fontFamily: fonts.body, fontSize: 12, lineHeight: 19 },
   linkButton: { paddingVertical: 8 },
   linkText: { color: colors.primary, fontFamily: fonts.heading, fontSize: 14 },
   warningBox: { backgroundColor: colors.warning + "14", borderRadius: 14, padding: 14, gap: 6 },
