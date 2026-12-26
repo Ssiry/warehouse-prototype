@@ -1,0 +1,207 @@
+import type { SQLiteDatabase } from "expo-sqlite";
+import * as SecureStore from "expo-secure-store";
+import Constants from "expo-constants";
+
+type QueueEvent = { id: string; entity_type: string; entity_id: string; operation: string; payload: string };
+type CloudChange = { cursor: number; operationId: string; entityType: string; entityId: string; operation: string; payload: Record<string, unknown>; deviceId: string };
+type CloudConfig = { appsScriptUrl?: string };
+const config = (Constants.expoConfig?.extra?.googleSync || {}) as CloudConfig;
+const DEVICE_ID_KEY = "flashlight_google_sync_device_id";
+const CURSOR_KEY = "google_sync_cursor";
+
+function endpoint() {
+  const value = config.appsScriptUrl?.trim();
+  if (!value) throw new Error("أضف رابط Google Apps Script داخل app.json أولاً.");
+  return value;
+}
+
+async function deviceId() {
+  let id = await SecureStore.getItemAsync(DEVICE_ID_KEY);
+  if (!id) {
+    id = "device-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);
+    await SecureStore.setItemAsync(DEVICE_ID_KEY, id);
+  }
+  return id;
+}
+
+async function cursorValue(db: SQLiteDatabase) {
+  const row = await db.getFirstAsync<{ value: string }>("SELECT value FROM app_settings WHERE key = ?", CURSOR_KEY);
+  const n = Number(row?.value || 0);
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
+async function saveCursor(db: SQLiteDatabase, cursor: number) {
+  await db.runAsync(
+    "INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+    CURSOR_KEY, String(cursor)
+  );
+}
+
+async function callCloud<T>(idToken: string, action: string, values: Record<string, unknown> = {}): Promise<T> {
+  const response = await fetch(endpoint(), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, idToken, ...values }),
+  });
+  const body = await response.json() as { ok?: boolean; result?: T; error?: string };
+  if (!response.ok || !body.ok || body.result === undefined) {
+    throw new Error(body.error || "تعذر الاتصال بخدمات Google.");
+  }
+  return body.result;
+}
+
+async function snapshot(db: SQLiteDatabase) {
+  const [categories, products, movements, sales, saleItems] = await Promise.all([
+    db.getAllAsync<Record<string, unknown>>("SELECT * FROM categories ORDER BY created_at"),
+    db.getAllAsync<Record<string, unknown>>("SELECT * FROM products ORDER BY created_at"),
+    db.getAllAsync<Record<string, unknown>>("SELECT * FROM stock_movements ORDER BY created_at"),
+    db.getAllAsync<Record<string, unknown>>("SELECT * FROM sales ORDER BY created_at"),
+    db.getAllAsync<Record<string, unknown>>("SELECT * FROM sale_items ORDER BY rowid"),
+  ]);
+  return { categories, products, movements, sales, saleItems };
+}
+
+async function applyChange(db: SQLiteDatabase, change: CloudChange) {
+  const p = change.payload || {};
+  const v = (key: string, fallback: unknown = null) => p[key] === undefined ? fallback : p[key];
+
+  if (change.entityType === "category") {
+    await db.runAsync(
+      "INSERT INTO categories (id,name,normalized_name,created_at) VALUES (?,?,?,?) " +
+      "ON CONFLICT(id) DO UPDATE SET name=excluded.name, normalized_name=excluded.normalized_name",
+      String(v("id", change.entityId)), String(v("name", "")), String(v("normalized_name", "")),
+      String(v("created_at", new Date().toISOString()))
+    );
+    return;
+  }
+
+  if (change.entityType === "product") {
+    await db.runAsync(
+      "INSERT INTO products (id,name,sku,barcode,category,photo_uri,photos_json,supplier_name,purchase_price,selling_price,unit,minimum_stock,is_active,created_at,updated_at) " +
+      "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET " +
+      "name=excluded.name,sku=excluded.sku,barcode=excluded.barcode,category=excluded.category,photo_uri=excluded.photo_uri," +
+      "photos_json=excluded.photos_json,supplier_name=excluded.supplier_name,purchase_price=excluded.purchase_price," +
+      "selling_price=excluded.selling_price,unit=excluded.unit,minimum_stock=excluded.minimum_stock,is_active=excluded.is_active,updated_at=excluded.updated_at",
+      String(v("id", change.entityId)), String(v("name", "")), v("sku"), v("barcode"), v("category"),
+      v("photo_uri"), String(v("photos_json", "[]")), String(v("supplier_name", "")),
+      Number(v("purchase_price", 0)), Number(v("selling_price", 0)), String(v("unit", "pcs")),
+      Number(v("minimum_stock", 0)), Number(v("is_active", 1)),
+      String(v("created_at", new Date().toISOString())), String(v("updated_at", new Date().toISOString()))
+    );
+    return;
+  }
+
+  if (change.entityType === "movement") {
+    await db.runAsync(
+      "INSERT INTO stock_movements (id,product_id,type,quantity,note,purchase_price,selling_price,created_at,sync_status,adjustment_direction,sale_id) " +
+      "VALUES (?,?,?,?,?,?,?,?,'synced',?,?) ON CONFLICT(id) DO UPDATE SET " +
+      "note=excluded.note,sale_id=excluded.sale_id,sync_status='synced'",
+      String(v("id", change.entityId)), String(v("product_id", "")), String(v("type", "IN")),
+      Number(v("quantity", 0)), v("note"), v("purchase_price"), v("selling_price"),
+      String(v("created_at", new Date().toISOString())), Number(v("adjustment_direction", 1)), v("sale_id")
+    );
+    return;
+  }
+
+  if (change.entityType === "sale") {
+    if (change.operation === "delete") {
+      await db.runAsync("DELETE FROM sale_items WHERE sale_id = ?", change.entityId);
+      await db.runAsync("DELETE FROM sales WHERE id = ?", change.entityId);
+      return;
+    }
+    await db.runAsync(
+      "INSERT INTO sales (id,invoice_number,customer_name,subtotal,discount,total,note,created_at,sync_status) " +
+      "VALUES (?,?,?,?,?,?,?,?,'synced') ON CONFLICT(id) DO UPDATE SET " +
+      "invoice_number=excluded.invoice_number,customer_name=excluded.customer_name,subtotal=excluded.subtotal," +
+      "discount=excluded.discount,total=excluded.total,note=excluded.note,sync_status='synced'",
+      String(v("id", change.entityId)), String(v("invoice_number", "")), String(v("customer_name", "عميل نقدي")),
+      Number(v("subtotal", 0)), Number(v("discount", 0)), Number(v("total", 0)), v("note"),
+      String(v("created_at", new Date().toISOString()))
+    );
+    return;
+  }
+
+  if (change.entityType === "sale_item") {
+    await db.runAsync(
+      "INSERT INTO sale_items (id,sale_id,product_id,product_name,sku,barcode,quantity,unit_price,purchase_price,line_total,stock_after) " +
+      "VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET " +
+      "quantity=excluded.quantity,unit_price=excluded.unit_price,line_total=excluded.line_total,stock_after=excluded.stock_after",
+      String(v("id", change.entityId)), String(v("sale_id", "")), String(v("product_id", "")),
+      String(v("product_name", "")), v("sku"), v("barcode"), Number(v("quantity", 0)),
+      Number(v("unit_price", 0)), Number(v("purchase_price", 0)), Number(v("line_total", 0)),
+      Number(v("stock_after", 0))
+    );
+  }
+}
+
+async function applyChanges(db: SQLiteDatabase, changes: CloudChange[]) {
+  for (const change of changes) await applyChange(db, change);
+}
+
+export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: string) {
+  if (!idToken) throw new Error("سجّل الدخول بحساب Google المشترك أولاً.");
+  const currentDevice = await deviceId();
+  const initialized = await callCloud<{ spreadsheetUrl: string; needsBootstrap: boolean }>(idToken, "initialize");
+  let cursor = await cursorValue(db);
+  let downloaded = 0;
+  let uploaded = 0;
+
+  if (initialized.needsBootstrap) {
+    const initial = await snapshot(db);
+    const result = await callCloud<{ cursor: number; bootstrapped: boolean }>(
+      idToken, "bootstrap", { snapshot: initial, deviceId: currentDevice }
+    );
+    if (result.bootstrapped) {
+      cursor = result.cursor;
+      await saveCursor(db, cursor);
+      // The initial snapshot contains every current local record.
+      await db.runAsync("DELETE FROM sync_queue");
+    }
+  } else if (cursor === 0) {
+    // A newly connected device must receive the cloud history before pushing local pending changes.
+    const pulled = await callCloud<{ changes: CloudChange[]; cursor: number }>(
+      idToken, "sync", { events: [], cursor, deviceId: currentDevice }
+    );
+    await applyChanges(db, pulled.changes);
+    downloaded += pulled.changes.length;
+    cursor = pulled.cursor;
+    await saveCursor(db, cursor);
+  }
+
+  for (let batch = 0; batch < 10; batch++) {
+    const queue = await db.getAllAsync<QueueEvent>(
+      "SELECT id,entity_type,entity_id,operation,payload FROM sync_queue " +
+      "WHERE status='pending' ORDER BY created_at ASC LIMIT 100"
+    );
+    if (!queue.length) break;
+
+    const result = await callCloud<{
+      changes: CloudChange[];
+      cursor: number;
+      acknowledged: string[];
+    }>(idToken, "sync", { events: queue, cursor, deviceId: currentDevice });
+
+    await applyChanges(db, result.changes);
+    downloaded += result.changes.length;
+    cursor = result.cursor;
+    await saveCursor(db, cursor);
+
+    const acknowledged = new Set(result.acknowledged || []);
+    for (const event of queue) {
+      if (acknowledged.has(event.id)) {
+        await db.runAsync("DELETE FROM sync_queue WHERE id = ?", event.id);
+        uploaded++;
+      }
+    }
+    if (acknowledged.size === 0) break;
+  }
+
+  const finalPull = await callCloud<{ changes: CloudChange[]; cursor: number }>(
+    idToken, "sync", { events: [], cursor, deviceId: currentDevice }
+  );
+  await applyChanges(db, finalPull.changes);
+  downloaded += finalPull.changes.length;
+  await saveCursor(db, finalPull.cursor);
+
+  return { uploaded, downloaded, spreadsheetUrl: initialized.spreadsheetUrl };
+}
