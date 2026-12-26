@@ -41,7 +41,7 @@ const TABLES = {
     sheet: "Sales",
     headers: [
       "id", "invoice_number", "customer_name", "subtotal", "discount",
-      "total", "note", "created_at"
+      "total", "note", "created_at", "pdf_drive_id"
     ]
   },
   sale_item: {
