@@ -17,6 +17,7 @@ import { useSQLiteContext } from "expo-sqlite";
 import { Minus, Plus, Trash2, X, ShoppingBag } from "lucide-react-native";
 import { createSale } from "../src/db/repository";
 import { colors, fonts, spacing, radius, typography } from "../src/theme";
+import { generateSaleInvoice } from "../src/utils/invoicePdf";
 
 type CartItem = {
     product_id: string;
@@ -117,11 +118,21 @@ export default function SaleCartScreen() {
                 })),
             });
 
-            Alert.alert(
-                "تم حفظ الفاتورة",
-                `رقم الفاتورة: ${sale.invoice_number}\nالإجمالي: ${formatMoney(sale.total)}`,
-                [{ text: "حسنًا", onPress: () => router.replace("/(tabs)/products") }]
-            );
+            try {
+                await generateSaleInvoice(sale);
+
+                Alert.alert(
+                    "تم حفظ الفاتورة",
+                    `رقم الفاتورة: ${sale.invoice_number}\nالإجمالي: ${formatMoney(sale.total)}`,
+                    [{ text: "حسنًا", onPress: () => router.replace("/(tabs)/products") }]
+                );
+            } catch {
+                Alert.alert(
+                    "تم البيع بنجاح",
+                    `تم حفظ البيع وخصم المخزون، لكن تعذّر إنشاء أو مشاركة PDF.\nرقم الفاتورة: ${sale.invoice_number}`,
+                    [{ text: "إنهاء", onPress: () => router.replace("/(tabs)/products") }]
+                );
+            }
         } catch (error) {
             Alert.alert(
                 "لم يتم حفظ الفاتورة",

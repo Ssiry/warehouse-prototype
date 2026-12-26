@@ -626,6 +626,18 @@ export async function createSale(
   let subtotal = 0;
   let total = 0;
 
+  let invoiceItems: Array<{
+    product_id: string;
+    product_name: string;
+    sku: string | null;
+    barcode: string | null;
+    quantity: number;
+    unit_price: number;
+    purchase_price: number;
+    line_total: number;
+    stock_after: number;
+  }> = [];
+
   await db.withTransactionAsync(async () => {
     const preparedItems = [];
 
@@ -664,6 +676,18 @@ export async function createSale(
         lineTotal,
       });
     }
+
+    invoiceItems = preparedItems.map(item => ({
+      product_id: item.product.id,
+      product_name: item.product.name,
+      sku: item.product.sku,
+      barcode: item.product.barcode,
+      quantity: item.quantity,
+      unit_price: item.unit_price,
+      purchase_price: item.product.purchase_price,
+      line_total: item.lineTotal,
+      stock_after: item.stock - item.quantity,
+    }));
 
     if (input.discount > subtotal) {
       throw new Error("الخصم لا يمكن أن يتجاوز إجمالي الفاتورة.");
@@ -748,9 +772,13 @@ export async function createSale(
   return {
     id: saleId,
     invoice_number: invoiceNumber,
+    customer_name: customerName,
+    created_at: timestamp,
+    note: input.note?.trim() || "",
     subtotal,
     discount: input.discount,
     total,
+    items: invoiceItems,
   };
 }
 
