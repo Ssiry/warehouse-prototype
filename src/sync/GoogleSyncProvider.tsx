@@ -13,6 +13,7 @@ type SyncResult = {
   uploaded: number;
   downloaded: number;
   spreadsheetUrl: string;
+  sessionToken: string;
 };
 
 type GoogleSyncContextValue = {
@@ -70,6 +71,10 @@ export function GoogleSyncProvider({ children }: { children: React.ReactNode }) 
     setError("");
     try {
       const result = await syncWarehouseWithGoogle(db, idToken);
+      if (result.sessionToken && result.sessionToken !== idToken) {
+        await SecureStore.setItemAsync(TOKEN_KEY, result.sessionToken);
+        setTokenState(result.sessionToken);
+      }
       setLastResult(result);
       return result;
     } catch (cause) {
