@@ -6,6 +6,7 @@ import {
   ArrowLeftRight,
   ChartNoAxesCombined,
   ScanLine,
+  Receipt,
 } from "lucide-react-native";
 import { colors, fonts, typography } from "../../src/theme";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -106,6 +107,16 @@ export default function TabLayout() {
                 size={size}
                 strokeWidth={focused ? 2.5 : 2}
               />
+            ),
+          }}
+        />
+      
+        <Tabs.Screen
+          name="sales"
+          options={{
+            title: "المبيعات",
+            tabBarIcon: ({ color, size }) => (
+              <Receipt color={color} size={size} />
             ),
           }}
         />

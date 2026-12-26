@@ -718,8 +718,8 @@ export async function createSale(
         `INSERT INTO sale_items (
           id, sale_id, product_id, product_name,
           sku, barcode, quantity, unit_price,
-          purchase_price, line_total
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          purchase_price, line_total, stock_after
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         itemId,
         saleId,
         item.product.id,
@@ -729,7 +729,8 @@ export async function createSale(
         item.quantity,
         item.unit_price,
         item.product.purchase_price,
-        item.lineTotal
+        item.lineTotal,
+        item.stock - item.quantity
       );
 
       const movementPayload = {
@@ -840,4 +841,96 @@ export async function getDashboard(
     movementsToday: todayCount?.count ?? 0,
     recent: await listMovements(db, 5),
   };
+}
+
+
+export type SaleSummary = {
+  id: string;
+  invoice_number: string;
+  customer_name: string;
+  subtotal: number;
+  discount: number;
+  total: number;
+  note: string | null;
+  created_at: string;
+  item_count: number;
+  total_quantity: number;
+};
+
+export type SaleInvoiceRecord = {
+  id: string;
+  invoice_number: string;
+  customer_name: string;
+  created_at: string;
+  note: string;
+  subtotal: number;
+  discount: number;
+  total: number;
+  items: {
+    product_id: string;
+    product_name: string;
+    sku: string | null;
+    barcode: string | null;
+    quantity: number;
+    unit_price: number;
+    purchase_price: number;
+    line_total: number;
+    stock_after: number;
+  }[];
+};
+
+export async function listSales(
+  db: SQLiteDatabase,
+  query = "",
+  limit = 100
+): Promise<SaleSummary[]> {
+  const q = `%${query.trim()}%`;
+
+  return db.getAllAsync<SaleSummary>(
+    `SELECT
+       s.*,
+       COUNT(si.id) AS item_count,
+       COALESCE(SUM(si.quantity), 0) AS total_quantity
+     FROM sales s
+     LEFT JOIN sale_items si ON si.sale_id = s.id
+     WHERE (
+       ? = '%%'
+       OR s.invoice_number LIKE ?
+       OR s.customer_name LIKE ?
+     )
+     GROUP BY s.id
+     ORDER BY s.created_at DESC
+     LIMIT ?`,
+    q, q, q, limit
+  );
+}
+
+export async function getSale(
+  db: SQLiteDatabase,
+  saleId: string
+): Promise<SaleInvoiceRecord | null> {
+  const sale = await db.getFirstAsync<Omit<SaleInvoiceRecord, "items">>(
+    `SELECT
+       id, invoice_number, customer_name, created_at,
+       COALESCE(note, '') AS note,
+       subtotal, discount, total
+     FROM sales
+     WHERE id = ?`,
+    saleId
+  );
+
+  if (!sale) return null;
+
+  const items = await db.getAllAsync<SaleInvoiceRecord["items"][number]>(
+    `SELECT
+       product_id, product_name, sku, barcode,
+       quantity, unit_price, purchase_price,
+       line_total, stock_after
+     FROM sale_items
+     WHERE sale_id = ?
+     ORDER BY rowid`,
+    saleId
+  );
+
+  return { ...sale, items };
 }

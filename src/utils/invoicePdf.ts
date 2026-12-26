@@ -1,6 +1,7 @@
 
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
+import * as FileSystem from "expo-file-system/legacy";
 import * as bwipjs from "@bwip-js/react-native";
 
 export type InvoiceData = {
@@ -338,10 +339,20 @@ export async function generateSaleInvoice(invoice: InvoiceData) {
     </html>
   `;
 
-  const result = await Print.printToFileAsync({ html });
+  const result = await Print.printToFileAsync({ html, base64: true });
 
   if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(result.uri, {
+    if (!result.base64 || !FileSystem.cacheDirectory) {
+      throw new Error("PDF data or cache directory is unavailable");
+    }
+
+    const shareUri = `${FileSystem.cacheDirectory}flash-light-invoice-${Date.now()}.pdf`;
+
+    await FileSystem.writeAsStringAsync(shareUri, result.base64, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+
+    await Sharing.shareAsync(shareUri, {
       mimeType: "application/pdf",
       dialogTitle: "فاتورة FLASH LIGHT",
       UTI: "com.adobe.pdf",

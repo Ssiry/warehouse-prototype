@@ -77,6 +77,7 @@ export async function initializeDatabase(db: SQLiteDatabase) {
       unit_price REAL NOT NULL,
       purchase_price REAL NOT NULL DEFAULT 0,
       line_total REAL NOT NULL,
+      stock_after REAL NOT NULL DEFAULT 0,
       FOREIGN KEY(sale_id) REFERENCES sales(id),
       FOREIGN KEY(product_id) REFERENCES products(id)
     );
@@ -107,6 +108,17 @@ export async function initializeDatabase(db: SQLiteDatabase) {
       value TEXT
     );
   `);
+  // Safe migration: preserve stock after each sale item.
+  const saleItemColumns = await db.getAllAsync<{ name: string }>(
+    "PRAGMA table_info(sale_items)"
+  );
+
+  if (!saleItemColumns.some(column => column.name === "stock_after")) {
+    await db.execAsync(
+      "ALTER TABLE sale_items ADD COLUMN stock_after REAL NOT NULL DEFAULT 0;"
+    );
+  }
+
   // Safe migration: support multiple product photos.
   const photoColumns = await db.getAllAsync<{ name: string }>(
     "PRAGMA table_info(products)"
