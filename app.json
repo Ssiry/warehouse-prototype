@@ -21,6 +21,14 @@
     },
     "android": {
       "package": "com.example.warehouse"
+    },
+    "extra": {
+      "googleSync": {
+        "appsScriptUrl": "",
+        "webClientId": "",
+        "iosClientId": "",
+        "androidClientId": ""
+      }
     }
   }
 }
