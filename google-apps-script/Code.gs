@@ -324,8 +324,17 @@ function applyRecord_(entityType, operation, payload) {
       .createTextFinder(id).matchEntireCell(true).findNext();
     if (found) targetRow = found.getRow();
   }
-  if (targetRow > 0) sheet.getRange(targetRow, 1, 1, headers.length).setValues([row]);
-  else sheet.appendRow(row);
+  if (targetRow > 0) {
+    if (entityType === "product") {
+      const updatedColumn = headers.indexOf("updated_at") + 1;
+      const cloudUpdatedAt = String(sheet.getRange(targetRow, updatedColumn).getValue() || "");
+      const incomingUpdatedAt = String(payload.updated_at || "");
+      if (cloudUpdatedAt && incomingUpdatedAt && cloudUpdatedAt > incomingUpdatedAt) return;
+    }
+    sheet.getRange(targetRow, 1, 1, headers.length).setValues([row]);
+  } else {
+    sheet.appendRow(row);
+  }
 }
 
 function deleteRecord_(entityType, id) {
