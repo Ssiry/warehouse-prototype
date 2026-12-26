@@ -240,13 +240,13 @@ async function applyChange(db: SQLiteDatabase, idToken: string, change: CloudCha
       return;
     }
     await db.runAsync(
-      "INSERT INTO sales (id,invoice_number,customer_name,subtotal,discount,total,note,created_at,sync_status) " +
-      "VALUES (?,?,?,?,?,?,?,?,'synced') ON CONFLICT(id) DO UPDATE SET " +
+      "INSERT INTO sales (id,invoice_number,customer_name,subtotal,discount,total,note,created_at,pdf_drive_id,sync_status) " +
+      "VALUES (?,?,?,?,?,?,?,?,?,'synced') ON CONFLICT(id) DO UPDATE SET " +
       "invoice_number=excluded.invoice_number,customer_name=excluded.customer_name,subtotal=excluded.subtotal," +
-      "discount=excluded.discount,total=excluded.total,note=excluded.note,sync_status='synced'",
+      "discount=excluded.discount,total=excluded.total,note=excluded.note,pdf_drive_id=excluded.pdf_drive_id,sync_status='synced'",
       String(v("id", change.entityId)), String(v("invoice_number", "")), String(v("customer_name", "عميل نقدي")),
       Number(v("subtotal", 0)), Number(v("discount", 0)), Number(v("total", 0)), v("note"),
-      String(v("created_at", new Date().toISOString()))
+      String(v("created_at", new Date().toISOString())), v("pdf_drive_id")
     );
     return;
   }
