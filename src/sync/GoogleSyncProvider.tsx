@@ -1,0 +1,116 @@
+import React, {
+  createContext, useCallback, useContext, useEffect, useRef, useState,
+} from "react";
+import { AppState } from "react-native";
+import NetInfo from "@react-native-community/netinfo";
+import * as SecureStore from "expo-secure-store";
+import { useSQLiteContext } from "expo-sqlite";
+import { syncWarehouseWithGoogle } from "./googleSync";
+
+const TOKEN_KEY = "flashlight_google_id_token";
+
+type SyncResult = {
+  uploaded: number;
+  downloaded: number;
+  spreadsheetUrl: string;
+};
+
+type GoogleSyncContextValue = {
+  idToken: string;
+  setIdToken: (token: string) => Promise<void>;
+  clearIdToken: () => Promise<void>;
+  syncNow: () => Promise<SyncResult | null>;
+  syncing: boolean;
+  online: boolean;
+  lastResult: SyncResult | null;
+  error: string;
+};
+
+const GoogleSyncContext = createContext<GoogleSyncContextValue | null>(null);
+
+export function GoogleSyncProvider({ children }: { children: React.ReactNode }) {
+  const db = useSQLiteContext();
+  const [idToken, setTokenState] = useState("");
+  const [syncing, setSyncing] = useState(false);
+  const [online, setOnline] = useState(false);
+  const [lastResult, setLastResult] = useState<SyncResult | null>(null);
+  const [error, setError] = useState("");
+  const running = useRef(false);
+
+  useEffect(() => {
+    SecureStore.getItemAsync(TOKEN_KEY).then((token) => {
+      if (token) setTokenState(token);
+    }).catch(() => undefined);
+
+    NetInfo.fetch().then((state) => {
+      setOnline(Boolean(state.isConnected && state.isInternetReachable !== false));
+    });
+
+    const unsubscribe = NetInfo.addEventListener((state) => {
+      setOnline(Boolean(state.isConnected && state.isInternetReachable !== false));
+    });
+    return unsubscribe;
+  }, []);
+
+  const setIdToken = useCallback(async (token: string) => {
+    await SecureStore.setItemAsync(TOKEN_KEY, token);
+    setTokenState(token);
+    setError("");
+  }, []);
+
+  const clearIdToken = useCallback(async () => {
+    await SecureStore.deleteItemAsync(TOKEN_KEY);
+    setTokenState("");
+  }, []);
+
+  const syncNow = useCallback(async () => {
+    if (!idToken || running.current) return null;
+    running.current = true;
+    setSyncing(true);
+    setError("");
+    try {
+      const result = await syncWarehouseWithGoogle(db, idToken);
+      setLastResult(result);
+      return result;
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "حدث خطأ أثناء المزامنة.";
+      setError(message);
+      if (/expired|invalid|sign-in|token/i.test(message)) {
+        await clearIdToken();
+      }
+      return null;
+    } finally {
+      running.current = false;
+      setSyncing(false);
+    }
+  }, [db, idToken, clearIdToken]);
+
+  useEffect(() => {
+    if (!idToken || !online) return;
+    void syncNow();
+    const timer = setInterval(() => {
+      void syncNow();
+    }, 20000);
+    const appState = AppState.addEventListener("change", (state) => {
+      if (state === "active") void syncNow();
+    });
+    return () => {
+      clearInterval(timer);
+      appState.remove();
+    };
+  }, [idToken, online, syncNow]);
+
+  return (
+    <GoogleSyncContext.Provider
+      value={{ idToken, setIdToken, clearIdToken, syncNow, syncing, online, lastResult, error }}
+    >
+      {children}
+    </GoogleSyncContext.Provider>
+  );
+}
+
+export function useGoogleSync() {
+  const value = useContext(GoogleSyncContext);
+  if (!value) throw new Error("useGoogleSync must be used inside GoogleSyncProvider.");
+  return value;
+}
