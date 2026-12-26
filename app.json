@@ -11,7 +11,8 @@
       "expo-sqlite",
       "expo-secure-store",
       "expo-sharing",
-      "expo-font"
+      "expo-font",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true
@@ -25,10 +26,18 @@
     },
     "extra": {
       "googleSync": {
-        "appsScriptUrl": "",
-        "webClientId": "",
-        "iosClientId": "",
-        "androidClientId": ""
+        "appsScriptUrl": "https://script.google.com/macros/s/AKfycbwmpPWxSzqqc0noWW5cHiaT3O5W441H1UWNz4jjXnaY0wfHZdwRKGzOGectivOV7-qJ/exec",
+        "webClientId": "851672619993-fs0tk5hf60a1n663sumvsn10ajgcju4i.apps.googleusercontent.com",
+        "iosClientId": "851672619993-dg2um3t52f82jc6evhbt9hj75mir2cp9.apps.googleusercontent.com",
+        "androidClientId": "851672619993-b1oun247t8pdafo6lpjbio20o4892ik1.apps.googleusercontent.com"
+      },
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "8aab815d-8f60-4856-822e-e0c4de2a06c0"
       }
     }
   }
