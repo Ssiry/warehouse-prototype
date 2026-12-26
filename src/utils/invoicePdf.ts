@@ -3,8 +3,10 @@ import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as FileSystem from "expo-file-system/legacy";
 import * as bwipjs from "@bwip-js/react-native";
+import type { SQLiteDatabase } from "expo-sqlite";
 
 export type InvoiceData = {
+  id: string;
   invoice_number: string;
   customer_name: string;
   created_at: string;
@@ -43,7 +45,7 @@ const money = (value: number) =>
     maximumFractionDigits: 2,
   })} ج.م`;
 
-export async function generateSaleInvoice(invoice: InvoiceData) {
+export async function generateSaleInvoice(invoice: InvoiceData, db: SQLiteDatabase) {
   const items = await Promise.all(
     invoice.items.map(async item => {
       let barcodeImage = "";
@@ -341,18 +343,31 @@ export async function generateSaleInvoice(invoice: InvoiceData) {
 
   const result = await Print.printToFileAsync({ html, base64: true });
 
+  if (!result.base64 || !FileSystem.documentDirectory) {
+    throw new Error("PDF data or document directory is unavailable");
+  }
+
+  const invoiceDirectory = `${FileSystem.documentDirectory}flash-light-invoices/`;
+  await FileSystem.makeDirectoryAsync(invoiceDirectory, { intermediates: true });
+  const safeInvoiceName = invoice.invoice_number.replace(/[^a-zA-Z0-9_-]/g, "_");
+  const archiveUri = `${invoiceDirectory}${safeInvoiceName}.pdf`;
+
+  await FileSystem.writeAsStringAsync(archiveUri, result.base64, {
+    encoding: FileSystem.EncodingType.Base64,
+  });
+
+  await db.runAsync(
+    "INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+    `invoice_pdf_pending_${invoice.id}`,
+    JSON.stringify({
+      saleId: invoice.id,
+      invoiceNumber: invoice.invoice_number,
+      uri: archiveUri,
+    })
+  );
+
   if (await Sharing.isAvailableAsync()) {
-    if (!result.base64 || !FileSystem.cacheDirectory) {
-      throw new Error("PDF data or cache directory is unavailable");
-    }
-
-    const shareUri = `${FileSystem.cacheDirectory}flash-light-invoice-${Date.now()}.pdf`;
-
-    await FileSystem.writeAsStringAsync(shareUri, result.base64, {
-      encoding: FileSystem.EncodingType.Base64,
-    });
-
-    await Sharing.shareAsync(shareUri, {
+    await Sharing.shareAsync(archiveUri, {
       mimeType: "application/pdf",
       dialogTitle: "فاتورة FLASH LIGHT",
       UTI: "com.adobe.pdf",
