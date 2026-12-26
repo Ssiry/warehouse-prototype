@@ -3,6 +3,7 @@ import { Stack } from "expo-router";
 import { SQLiteProvider } from "expo-sqlite";
 import { useFonts } from "expo-font";
 import { initializeDatabase } from "../src/db/database";
+import { GoogleSyncProvider } from "../src/sync/GoogleSyncProvider";
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
@@ -20,25 +21,27 @@ export default function RootLayout() {
       databaseName="warehouse.db"
       onInit={initializeDatabase}
     >
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen
-          name="product-form"
-          options={{ presentation: "modal" }}
-        />
-        <Stack.Screen
-          name="product-details"
-          options={{ presentation: "card" }}
-        />
-        <Stack.Screen
-          name="movement-form"
-          options={{ presentation: "modal" }}
-        />
-        <Stack.Screen
-          name="sale-cart"
-          options={{ presentation: "modal" }}
-        />
-      </Stack>
+      <GoogleSyncProvider>
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen
+            name="product-form"
+            options={{ presentation: "modal" }}
+          />
+          <Stack.Screen
+            name="product-details"
+            options={{ presentation: "card" }}
+          />
+          <Stack.Screen
+            name="movement-form"
+            options={{ presentation: "modal" }}
+          />
+          <Stack.Screen
+            name="sale-cart"
+            options={{ presentation: "modal" }}
+          />
+        </Stack>
+      </GoogleSyncProvider>
     </SQLiteProvider>
   );
 }
