@@ -37,7 +37,7 @@ export const colors = {
 
 export const fonts = {
   heading: "Zein",
-  body: "Moolhem",
+  body: "Arial",
   english: "SaudiRTL",
 };
 

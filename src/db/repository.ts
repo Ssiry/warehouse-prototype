@@ -165,6 +165,15 @@ export async function getProduct(db: SQLiteDatabase, id: string) {
   );
 }
 
+export async function getProductByBarcode(
+  db: SQLiteDatabase,
+  barcode: string
+) {
+  return db.getFirstAsync<Product>(
+    "SELECT * FROM products WHERE barcode = ?",
+    barcode.trim()
+  );
+}
 
 export async function saveProduct(
   db: SQLiteDatabase,
