@@ -82,6 +82,15 @@ async function localPhotoList(payload: Record<string, unknown>) {
   return photos;
 }
 
+function shortHash(value: string) {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index++) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
+}
+
 async function prepareProductPayload(
   db: SQLiteDatabase,
   idToken: string,
@@ -115,7 +124,8 @@ async function prepareProductPayload(
       const mimeType = extension === "png" ? "image/png" : extension === "webp" ? "image/webp" : "image/jpeg";
       const uploaded = await callCloud<{ fileId: string }>(idToken, "uploadFile", {
         file: {
-          name: productId + "-" + index + "." + extension,
+          name: productId + "-" + index + "-" + shortHash(uri) + "." + extension,
+          fileKey: "product:" + productId + ":" + index + ":" + shortHash(uri),
           mimeType,
           base64,
           kind: "product",
@@ -228,6 +238,7 @@ async function uploadPendingInvoicePdfs(db: SQLiteDatabase, idToken: string) {
     const uploaded = await callCloud<{ fileId: string }>(idToken, "uploadFile", {
       file: {
         name: item.invoiceNumber + ".pdf",
+        fileKey: "invoice:" + item.saleId,
         mimeType: "application/pdf",
         base64,
         kind: "invoice",
