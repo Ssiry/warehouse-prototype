@@ -72,7 +72,7 @@ Do the first upload from the device that has the most complete and correct local
 ## 6. Current implementation boundaries
 
 - The backend validates the initial Google ID token against the exact shared account and configured OAuth client IDs, then issues a signed 30-day app session. The session is stored in the device secure store; users sign in again when it expires. The server-side signing secret is generated automatically in Apps Script properties.
-- Spreadsheet writes are idempotent by operation ID in SyncLedger.
+- Spreadsheet writes are idempotent by operation ID in SyncLedger. Each additional device first downloads cloud history, then merges its pre-existing local records once, without deleting cloud records.
 - The client pushes pending queue operations, pulls cloud changes, and removes acknowledged queue entries only.
 - Product, category, movement, sale, and sale-item records are represented in Sheets.
 - Product photos are uploaded to Drive and downloaded to other devices during sync. Invoice PDFs are saved locally, queued while offline, uploaded to the Drive Invoices folder when sync resumes, and their Drive file IDs are stored with the invoice in Sheets. The app does not yet provide an in-app PDF download button on other devices; the files are available in Drive.
