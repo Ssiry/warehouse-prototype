@@ -84,7 +84,7 @@ export default function SaleDetailsScreen() {
 
         try {
             setSharing(true);
-            await generateSaleInvoice(sale);
+            await generateSaleInvoice(sale, db);
         } catch (error) {
             console.error("Invoice sharing failed:", error);
             Alert.alert("خطأ", "تعذر إنشاء أو مشاركة ملف الفاتورة.");
