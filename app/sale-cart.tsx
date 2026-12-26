@@ -119,7 +119,7 @@ export default function SaleCartScreen() {
             });
 
             try {
-                await generateSaleInvoice(sale);
+                await generateSaleInvoice(sale, db);
 
                 Alert.alert(
                     "تم حفظ الفاتورة",
