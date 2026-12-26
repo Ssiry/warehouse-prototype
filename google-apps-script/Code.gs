@@ -60,11 +60,12 @@ function doGet() {
 function doPost(e) {
   try {
     const body = JSON.parse((e && e.postData && e.postData.contents) || "{}");
-    const identity = verifyIdentity_(body.idToken);
+    const identity = verifyIdentity_(body);
     const lock = LockService.getScriptLock();
     lock.waitLock(30000);
     try {
       const result = route_(body, identity);
+      if (result && typeof result === "object") result.sessionToken = identity.sessionToken;
       return json_({ ok: true, result: result, version: VERSION });
     } finally {
       lock.releaseLock();
@@ -77,14 +78,22 @@ function doPost(e) {
   }
 }
 
-function verifyIdentity_(idToken) {
-  if (!idToken) throw new Error("Google sign-in is required.");
+function verifyIdentity_(body) {
   const props = PropertiesService.getScriptProperties();
   const ownerEmail = String(props.getProperty("OWNER_EMAIL") || "").trim().toLowerCase();
+  if (!ownerEmail) throw new Error("Backend setup is incomplete: configure OWNER_EMAIL.");
+
+  if (body.sessionToken) {
+    const session = verifySessionToken_(String(body.sessionToken), ownerEmail, props);
+    return { email: session.email, sessionToken: String(body.sessionToken) };
+  }
+
+  const idToken = String(body.idToken || "");
+  if (!idToken) throw new Error("Google sign-in is required.");
   const audiences = String(props.getProperty("GOOGLE_OAUTH_CLIENT_IDS") || "")
     .split(",").map(function (v) { return v.trim(); }).filter(Boolean);
-  if (!ownerEmail || audiences.length === 0) {
-    throw new Error("Backend setup is incomplete: configure OWNER_EMAIL and GOOGLE_OAUTH_CLIENT_IDS.");
+  if (audiences.length === 0) {
+    throw new Error("Backend setup is incomplete: configure GOOGLE_OAUTH_CLIENT_IDS.");
   }
 
   const response = UrlFetchApp.fetch(
@@ -101,9 +110,59 @@ function verifyIdentity_(idToken) {
   if (audiences.indexOf(String(token.aud || "")) === -1) {
     throw new Error("Google OAuth client ID is not authorized in Apps Script settings.");
   }
-  return { email: email };
+  return { email: email, sessionToken: issueSessionToken_(email, props) };
 }
 
+function issueSessionToken_(email, props) {
+  let secret = props.getProperty("SESSION_SIGNING_SECRET");
+  if (!secret) {
+    secret = Utilities.getUuid() + Utilities.getUuid() + Utilities.getUuid();
+    props.setProperty("SESSION_SIGNING_SECRET", secret);
+  }
+  const payload = {
+    email: email,
+    expiresAt: Math.floor(Date.now() / 1000) + (30 * 24 * 60 * 60),
+    nonce: Utilities.getUuid()
+  };
+  const encoded = Utilities.base64EncodeWebSafe(JSON.stringify(payload));
+  const signature = Utilities.base64EncodeWebSafe(
+    Utilities.computeHmacSha256Signature(encoded, secret)
+  );
+  return "fls." + encoded + "." + signature;
+}
+
+function verifySessionToken_(sessionToken, ownerEmail, props) {
+  const parts = sessionToken.split(".");
+  if (parts.length !== 3 || parts[0] !== "fls") throw new Error("Invalid cloud session. Sign in again.");
+  const secret = props.getProperty("SESSION_SIGNING_SECRET");
+  if (!secret) throw new Error("Cloud session is no longer valid. Sign in again.");
+  const expected = Utilities.base64EncodeWebSafe(
+    Utilities.computeHmacSha256Signature(parts[1], secret)
+  );
+  if (!constantTimeEquals_(expected, parts[2])) throw new Error("Invalid cloud session. Sign in again.");
+  let payload;
+  try {
+    payload = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[1])).getDataAsString());
+  } catch (_) {
+    throw new Error("Invalid cloud session. Sign in again.");
+  }
+  if (String(payload.email || "").toLowerCase() !== ownerEmail) {
+    throw new Error("Use the shared warehouse Google account: " + ownerEmail);
+  }
+  if (Number(payload.expiresAt || 0) <= Math.floor(Date.now() / 1000)) {
+    throw new Error("Cloud session expired. Sign in again.");
+  }
+  return { email: ownerEmail };
+}
+
+function constantTimeEquals_(left, right) {
+  left = String(left || "");
+  right = String(right || "");
+  if (left.length !== right.length) return false;
+  let mismatch = 0;
+  for (let i = 0; i < left.length; i++) mismatch |= left.charCodeAt(i) ^ right.charCodeAt(i);
+  return mismatch === 0;
+}
 function route_(body, identity) {
   const action = String(body.action || "");
   if (action === "initialize") return initialize_(identity);
