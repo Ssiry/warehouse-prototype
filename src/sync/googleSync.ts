@@ -272,7 +272,7 @@ async function applyChange(db: SQLiteDatabase, idToken: string, change: CloudCha
       "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET " +
       "name=excluded.name,sku=excluded.sku,barcode=excluded.barcode,category=excluded.category,photo_uri=excluded.photo_uri," +
       "photos_json=excluded.photos_json,supplier_name=excluded.supplier_name,purchase_price=excluded.purchase_price," +
-      "selling_price=excluded.selling_price,unit=excluded.unit,minimum_stock=excluded.minimum_stock,is_active=excluded.is_active,updated_at=excluded.updated_at",
+      "selling_price=excluded.selling_price,unit=excluded.unit,minimum_stock=excluded.minimum_stock,is_active=excluded.is_active,updated_at=excluded.updated_at WHERE excluded.updated_at >= products.updated_at",
       String(v("id", change.entityId)), String(v("name", "")), v("sku"), v("barcode"), v("category"),
       localPhotos[0] || null, photosJson, String(v("supplier_name", "")),
       Number(v("purchase_price", 0)), Number(v("selling_price", 0)), String(v("unit", "pcs")),
