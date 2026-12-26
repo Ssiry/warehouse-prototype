@@ -81,7 +81,12 @@ export function GoogleSyncProvider({ children }: { children: React.ReactNode }) 
       const message = cause instanceof Error ? cause.message : "حدث خطأ أثناء المزامنة.";
       setError(message);
       if (/expired|invalid|sign-in|token/i.test(message)) {
-        await clearIdToken();
+        const storedToken = await SecureStore.getItemAsync(TOKEN_KEY);
+        if (storedToken && storedToken !== idToken && storedToken.startsWith("fls.")) {
+          setTokenState(storedToken);
+        } else {
+          await clearIdToken();
+        }
       }
       return null;
     } finally {
