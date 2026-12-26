@@ -561,7 +561,164 @@ export async function createMovement(
     );
   });
 }
+export type SaleItemInput = {
+  product_id: string;
+  quantity: number;
+  unit_price: number;
+};
 
+export async function createSale(
+  db: SQLiteDatabase,
+  input: {
+    customer_name: string;
+    discount: number;
+    items: SaleItemInput[];
+    note?: string;
+  }
+) {
+  if (!input.items.length) {
+    throw new Error("لا توجد منتجات في الفاتورة.");
+  }
+
+  if (!Number.isFinite(input.discount) || input.discount < 0) {
+    throw new Error("الخصم غير صحيح.");
+  }
+
+  const saleId = uid();
+  const invoiceNumber = `INV-${Date.now()}`;
+  const timestamp = now();
+  const customerName = input.customer_name.trim() || "عميل نقدي";
+
+  let subtotal = 0;
+  let total = 0;
+
+  await db.withTransactionAsync(async () => {
+    const preparedItems = [];
+
+    for (const item of input.items) {
+      if (
+        !Number.isFinite(item.quantity) ||
+        item.quantity <= 0 ||
+        !Number.isFinite(item.unit_price) ||
+        item.unit_price < 0
+      ) {
+        throw new Error("بيانات أحد المنتجات غير صحيحة.");
+      }
+
+      const product = await getProduct(db, item.product_id);
+
+      if (!product || !product.is_active) {
+        throw new Error("أحد المنتجات غير متاح.");
+      }
+
+      const stock = await getStockByProduct(db, product.id);
+
+      if (item.quantity > stock) {
+        throw new Error(
+          `الكمية المطلوبة من ${product.name} أكبر من المتاح (${stock}).`
+        );
+      }
+
+      const lineTotal = item.quantity * item.unit_price;
+
+      subtotal += lineTotal;
+
+      preparedItems.push({
+        ...item,
+        product,
+        stock,
+        lineTotal,
+      });
+    }
+
+    if (input.discount > subtotal) {
+      throw new Error("الخصم لا يمكن أن يتجاوز إجمالي الفاتورة.");
+    }
+
+    total = subtotal - input.discount;
+
+    await db.runAsync(
+      `INSERT INTO sales (
+        id, invoice_number, customer_name,
+        subtotal, discount, total, note, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      saleId,
+      invoiceNumber,
+      customerName,
+      subtotal,
+      input.discount,
+      total,
+      input.note?.trim() || null,
+      timestamp
+    );
+
+    for (const item of preparedItems) {
+      const itemId = uid();
+      const movementId = uid();
+
+      await db.runAsync(
+        `INSERT INTO sale_items (
+          id, sale_id, product_id, product_name,
+          sku, barcode, quantity, unit_price,
+          purchase_price, line_total
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        itemId,
+        saleId,
+        item.product.id,
+        item.product.name,
+        item.product.sku,
+        item.product.barcode,
+        item.quantity,
+        item.unit_price,
+        item.product.purchase_price,
+        item.lineTotal
+      );
+
+      const movementPayload = {
+        id: movementId,
+        product_id: item.product.id,
+        type: "OUT" as const,
+        quantity: item.quantity,
+        note: `بيع فاتورة ${invoiceNumber}`,
+        purchase_price: item.product.purchase_price,
+        selling_price: item.unit_price,
+        sale_id: saleId,
+        created_at: timestamp,
+      };
+
+      await db.runAsync(
+        `INSERT INTO stock_movements (
+          id, product_id, type, quantity, note,
+          purchase_price, selling_price, sale_id, created_at
+        ) VALUES (?, ?, 'OUT', ?, ?, ?, ?, ?, ?)`,
+        movementId,
+        item.product.id,
+        item.quantity,
+        movementPayload.note,
+        movementPayload.purchase_price,
+        movementPayload.selling_price,
+        saleId,
+        timestamp
+      );
+
+      await enqueue(
+        db,
+        "movement",
+        movementId,
+        "create",
+        movementPayload
+      );
+    }
+  });
+
+  return {
+    id: saleId,
+    invoice_number: invoiceNumber,
+    subtotal,
+    discount: input.discount,
+    total,
+  };
+}
 
 export async function listMovements(
 

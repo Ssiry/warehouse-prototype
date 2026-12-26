@@ -54,6 +54,38 @@ export async function initializeDatabase(db: SQLiteDatabase) {
         CHECK(sync_status IN ('pending', 'synced', 'failed')),
       FOREIGN KEY(product_id) REFERENCES products(id)
     );
+        CREATE TABLE IF NOT EXISTS sales (
+      id TEXT PRIMARY KEY NOT NULL,
+      invoice_number TEXT NOT NULL UNIQUE,
+      customer_name TEXT NOT NULL DEFAULT 'عميل نقدي',
+      subtotal REAL NOT NULL DEFAULT 0,
+      discount REAL NOT NULL DEFAULT 0,
+      total REAL NOT NULL DEFAULT 0,
+      note TEXT,
+      created_at TEXT NOT NULL,
+      sync_status TEXT NOT NULL DEFAULT 'pending'
+    );
+
+    CREATE TABLE IF NOT EXISTS sale_items (
+      id TEXT PRIMARY KEY NOT NULL,
+      sale_id TEXT NOT NULL,
+      product_id TEXT NOT NULL,
+      product_name TEXT NOT NULL,
+      sku TEXT,
+      barcode TEXT,
+      quantity REAL NOT NULL CHECK(quantity > 0),
+      unit_price REAL NOT NULL,
+      purchase_price REAL NOT NULL DEFAULT 0,
+      line_total REAL NOT NULL,
+      FOREIGN KEY(sale_id) REFERENCES sales(id),
+      FOREIGN KEY(product_id) REFERENCES products(id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_sale_items_sale
+      ON sale_items(sale_id);
+
+    CREATE INDEX IF NOT EXISTS idx_sales_created
+      ON sales(created_at DESC);
 
     CREATE INDEX IF NOT EXISTS idx_movements_product_date
       ON stock_movements(product_id, created_at DESC);
@@ -183,5 +215,20 @@ export async function initializeDatabase(db: SQLiteDatabase) {
       CHECK(adjustment_direction IN (-1, 1));
     `);
   }
+  // Safe migration: link stock movements to invoices.
+  const currentMovementColumns = await db.getAllAsync<{ name: string }>(
+    "PRAGMA table_info(stock_movements)"
+  );
+
+  if (!currentMovementColumns.some(column => column.name === "sale_id")) {
+    await db.execAsync(
+      "ALTER TABLE stock_movements ADD COLUMN sale_id TEXT REFERENCES sales(id);"
+    );
+  }
+
+  await db.execAsync(`
+    CREATE INDEX IF NOT EXISTS idx_movements_sale
+      ON stock_movements(sale_id);
+  `);
 
 }
