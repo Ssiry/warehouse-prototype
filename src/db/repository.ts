@@ -158,6 +158,40 @@ export async function listProducts(
   );
 }
 
+export async function listProductsWithStock(
+  db: SQLiteDatabase,
+  query = ""
+): Promise<(Product & { stock: number })[]> {
+  const q = `%${query.trim()}%`;
+
+  return db.getAllAsync<Product & { stock: number }>(
+    `SELECT
+       p.*,
+       COALESCE(SUM(
+         CASE
+           WHEN m.type = 'IN' THEN m.quantity
+           WHEN m.type = 'OUT' THEN -m.quantity
+           WHEN m.type = 'ADJUSTMENT'
+             THEN m.quantity * COALESCE(m.adjustment_direction, 1)
+           ELSE 0
+         END
+       ), 0) AS stock
+     FROM products p
+     LEFT JOIN stock_movements m ON m.product_id = p.id
+     WHERE p.is_active = 1
+       AND (
+         ? = '%%'
+         OR p.name LIKE ?
+         OR COALESCE(p.sku, '') LIKE ?
+         OR COALESCE(p.barcode, '') LIKE ?
+         OR COALESCE(p.category, '') LIKE ?
+       )
+     GROUP BY p.id
+     ORDER BY p.name COLLATE NOCASE`,
+    q, q, q, q, q
+  );
+}
+
 export async function getProduct(db: SQLiteDatabase, id: string) {
   return db.getFirstAsync<Product>(
     "SELECT * FROM products WHERE id = ?",

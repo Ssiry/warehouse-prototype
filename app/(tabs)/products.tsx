@@ -19,12 +19,12 @@ import {
   Printer,
   ChevronDown,
   X,
+  ShoppingCart,
 } from "lucide-react-native";
 import { useSQLiteContext } from "expo-sqlite";
 import {
   Product,
-  listProducts,
-  getStockByProduct,
+  listProductsWithStock,
   getProductPhotos,
 } from "../../src/db/repository";
 
@@ -39,6 +39,13 @@ import {
 import { Header } from "../../src/ui";
 
 type ProductWithStock = Product & { stock: number };
+type CartItem = {
+  product_id: string;
+  name: string;
+  selling_price: number;
+  stock: number;
+  quantity: number;
+};
 type StockFilter = "all" | "low" | "out";
 function ProductImageCarousel({ photos }: { photos: string[] }) {
   const [activeIndex, setActiveIndex] = useState(0);
@@ -97,21 +104,71 @@ export default function ProductsScreen() {
   const [query, setQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("الكل");
   const [stockFilter, setStockFilter] = useState<StockFilter>("all");
+
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
   const [stockMenuOpen, setStockMenuOpen] = useState(false);
+  const [cart, setCart] = useState<CartItem[]>([]);
+
+  const cartCount = useMemo(
+    () => cart.reduce((sum, item) => sum + item.quantity, 0),
+    [cart]
+  );
+
+  const cartTotal = useMemo(
+    () =>
+      cart.reduce(
+        (sum, item) => sum + item.quantity * item.selling_price,
+        0
+      ),
+    [cart]
+  );
+
+  const addToCart = (product: ProductWithStock) => {
+    if (product.stock <= 0) return;
+
+    setCart(current => {
+      const existing = current.find(
+        item => item.product_id === product.id
+      );
+
+      if (existing) {
+        if (existing.quantity >= product.stock) return current;
+
+        return current.map(item =>
+          item.product_id === product.id
+            ? { ...item, quantity: item.quantity + 1, stock: product.stock }
+            : item
+        );
+      }
+
+      return [
+        ...current,
+        {
+          product_id: product.id,
+          name: product.name,
+          selling_price: product.selling_price,
+          stock: product.stock,
+          quantity: 1,
+        },
+      ];
+    });
+  };
+
+  const openCart = () => {
+    if (cart.length === 0) return;
+
+    router.push({
+      pathname: "/sale-cart",
+      params: {
+        cart: JSON.stringify(cart),
+      },
+    });
+  };
 
   const load = useCallback(async () => {
     try {
-      const products = await listProducts(db, query);
-
-      const withStock = await Promise.all(
-        products.map(async (product) => ({
-          ...product,
-          stock: await getStockByProduct(db, product.id),
-        }))
-      );
-
-      setItems(withStock);
+      const products = await listProductsWithStock(db, query);
+      setItems(products);
     } catch (error) {
       console.error("Failed to load products:", error);
     }
@@ -267,12 +324,13 @@ export default function ProductsScreen() {
               item.stock <= 0 && styles.disabledButton,
               pressed && item.stock > 0 && styles.buttonPressed,
             ]}
-            onPress={() => openMovement(item.id, "OUT")}
+            onPress={() => addToCart(item)}
             disabled={item.stock <= 0}
             accessibilityRole="button"
-            accessibilityLabel={`بيع ${item.name}`}
+            accessibilityLabel={`إضافة ${item.name} للسلة`}
           >
-            <Text style={styles.actionText}>بيع</Text>
+            <Plus color={colors.white} size={17} />
+            <Text style={styles.actionText}>إضافة للسلة</Text>
           </Pressable>
         </View>
       </View>
@@ -489,6 +547,30 @@ export default function ProductsScreen() {
           </View>
         }
       />
+      {cart.length > 0 && (
+        <Pressable
+          style={styles.cartBar}
+          onPress={openCart}
+        >
+          <View style={styles.cartIcon}>
+            <ShoppingCart color={colors.white} size={22} />
+            <View style={styles.cartBadge}>
+              <Text style={styles.cartBadgeText}>{cartCount}</Text>
+            </View>
+          </View>
+
+          <View style={styles.cartBarDetails}>
+            <Text style={styles.cartBarTitle}>مراجعة سلة البيع</Text>
+            <Text style={styles.cartBarSubtitle}>
+              {cartCount} قطعة · {cart.length} منتجات
+            </Text>
+          </View>
+
+          <Text style={styles.cartBarTotal}>
+            {formatMoney(cartTotal)}
+          </Text>
+        </Pressable>
+      )}
     </Pressable>
   );
 }
@@ -914,5 +996,68 @@ const styles = StyleSheet.create({
   buttonPressed: {
     opacity: 0.75,
     transform: [{ scale: 0.98 }],
+  },
+  cartBar: {
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.md,
+    marginTop: spacing.xs,
+    padding: spacing.md,
+    minHeight: 70,
+    backgroundColor: colors.dark,
+    borderRadius: radius.lg,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+  },
+
+  cartIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: radius.md,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  cartBadge: {
+    position: "absolute",
+    top: -5,
+    right: -5,
+    minWidth: 19,
+    height: 19,
+    borderRadius: 10,
+    backgroundColor: colors.secondary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  cartBadgeText: {
+    color: colors.dark,
+    fontFamily: fonts.english,
+    fontSize: 10,
+  },
+
+  cartBarDetails: {
+    flex: 1,
+    alignItems: "flex-end",
+  },
+
+  cartBarTitle: {
+    color: colors.white,
+    fontFamily: fonts.heading,
+    fontSize: typography.subtitle,
+  },
+
+  cartBarSubtitle: {
+    color: colors.secondary,
+    fontFamily: fonts.body,
+    fontSize: typography.caption,
+    marginTop: 3,
+  },
+
+  cartBarTotal: {
+    color: colors.white,
+    fontFamily: fonts.heading,
+    fontSize: typography.body,
   },
 });

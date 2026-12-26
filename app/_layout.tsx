@@ -34,6 +34,10 @@ export default function RootLayout() {
           name="movement-form"
           options={{ presentation: "modal" }}
         />
+        <Stack.Screen
+          name="sale-cart"
+          options={{ presentation: "modal" }}
+        />
       </Stack>
     </SQLiteProvider>
   );
