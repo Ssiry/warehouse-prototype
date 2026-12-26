@@ -273,9 +273,12 @@ function sync_(events, cursor, deviceId) {
 
   const lastRow = ledger.getLastRow();
   const startRow = Math.max(2, cursor + 2);
+  const pageSize = 250;
+  const endRow = Math.min(lastRow, startRow + pageSize - 1);
+  const rowCount = Math.max(0, endRow - startRow + 1);
   let changes = [];
-  if (lastRow >= startRow) {
-    changes = ledger.getRange(startRow, 1, lastRow - startRow + 1, 8).getValues().map(function (row, index) {
+  if (rowCount > 0) {
+    changes = ledger.getRange(startRow, 1, rowCount, 8).getValues().map(function (row, index) {
       return {
         cursor: startRow + index - 1,
         operationId: String(row[1]),
@@ -290,9 +293,9 @@ function sync_(events, cursor, deviceId) {
   }
   return {
     changes: changes,
-    cursor: Math.max(cursor, lastRow - 1),
+    cursor: rowCount > 0 ? endRow - 1 : cursor,
     acknowledged: events.map(function (event) { return String(event.id || ""); }).filter(Boolean),
-    hasMore: false
+    hasMore: endRow < lastRow
   };
 }
 
