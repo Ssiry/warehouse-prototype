@@ -337,6 +337,7 @@ async function pullAllChanges(
 ) {
   let cursor = startingCursor;
   let downloaded = 0;
+  let hasMore = false;
 
   for (let page = 0; page < 100; page++) {
     const result = await callCloud<{
@@ -348,12 +349,13 @@ async function pullAllChanges(
     await applyChanges(db, authToken, result.changes);
     downloaded += result.changes.length;
     cursor = result.cursor;
+    hasMore = result.hasMore;
 
-    if (!result.hasMore || result.changes.length === 0) break;
+    if (!hasMore || result.changes.length === 0) break;
   }
 
   await saveCursor(db, cursor);
-  return { cursor, downloaded };
+  return { cursor, downloaded, hasMore };
 }
 
 export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: string) {
@@ -396,6 +398,9 @@ export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: strin
   const prePull = await pullAllChanges(db, authToken, currentDevice, cursor);
   downloaded += prePull.downloaded;
   cursor = prePull.cursor;
+  if (prePull.hasMore) {
+    return { uploaded, downloaded, spreadsheetUrl: initialized.spreadsheetUrl, sessionToken: authToken };
+  }
 
   // Merge pre-existing records from this device once, without deleting cloud data.
   if (await readSetting(db, "google_sync_snapshot_merged") !== "1") {
@@ -407,6 +412,9 @@ export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: strin
     const mergedPull = await pullAllChanges(db, authToken, currentDevice, cursor);
     downloaded += mergedPull.downloaded;
     cursor = mergedPull.cursor;
+    if (mergedPull.hasMore) {
+      return { uploaded, downloaded, spreadsheetUrl: initialized.spreadsheetUrl, sessionToken: authToken };
+    }
     await saveSetting(db, "google_sync_snapshot_merged", "1");
   }
 
