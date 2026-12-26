@@ -63,7 +63,8 @@ export async function initializeDatabase(db: SQLiteDatabase) {
       total REAL NOT NULL DEFAULT 0,
       note TEXT,
       created_at TEXT NOT NULL,
-      sync_status TEXT NOT NULL DEFAULT 'pending'
+      sync_status TEXT NOT NULL DEFAULT 'pending',
+      pdf_drive_id TEXT
     );
 
     CREATE TABLE IF NOT EXISTS sale_items (
@@ -108,6 +109,15 @@ export async function initializeDatabase(db: SQLiteDatabase) {
       value TEXT
     );
   `);
+  // Safe migration: store the Google Drive invoice PDF reference.
+  const saleColumns = await db.getAllAsync<{ name: string }>(
+    "PRAGMA table_info(sales)"
+  );
+
+  if (!saleColumns.some(column => column.name === "pdf_drive_id")) {
+    await db.execAsync("ALTER TABLE sales ADD COLUMN pdf_drive_id TEXT;");
+  }
+
   // Safe migration: preserve stock after each sale item.
   const saleItemColumns = await db.getAllAsync<{ name: string }>(
     "PRAGMA table_info(sale_items)"
