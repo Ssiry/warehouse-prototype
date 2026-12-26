@@ -252,7 +252,13 @@ async function uploadPendingInvoicePdfs(db: SQLiteDatabase, idToken: string) {
 
 async function applyChange(db: SQLiteDatabase, idToken: string, change: CloudChange) {
   const p = change.payload || {};
-  const v = (key: string, fallback: unknown = null) => p[key] === undefined ? fallback : p[key];
+  const v = (key: string, fallback: string | number | null = null): string | number | null => {
+    const value = p[key];
+    if (value === undefined) return fallback;
+    if (value === null || typeof value === "string" || typeof value === "number") return value;
+    if (typeof value === "boolean") return value ? 1 : 0;
+    return fallback;
+  };
 
   if (change.entityType === "category") {
     await db.runAsync(
