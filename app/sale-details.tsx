@@ -18,6 +18,7 @@ import {
     FileText,
     Package,
     Share2,
+    Trash2,
     UserRound,
 } from "lucide-react-native";
 
@@ -52,6 +53,7 @@ export default function SaleDetailsScreen() {
     const [sale, setSale] = useState<SaleInvoiceRecord | null>(null);
     const [loading, setLoading] = useState(true);
     const [sharing, setSharing] = useState(false);
+    const [deleting, setDeleting] = useState(false);
 
     const loadSale = useCallback(async () => {
         if (!id) {
@@ -89,6 +91,36 @@ export default function SaleDetailsScreen() {
         } finally {
             setSharing(false);
         }
+    };
+
+    const handleDeleteSale = () => {
+        if (!sale || deleting) return;
+
+        Alert.alert(
+            "حذف الفاتورة",
+            `هل أنت متأكد من حذف الفاتورة ${sale.invoice_number}؟ سيتم إرجاع الكميات إلى المخزون ولا يمكن التراجع عن العملية.`,
+            [
+                { text: "إلغاء", style: "cancel" },
+                {
+                    text: "حذف الفاتورة",
+                    style: "destructive",
+                    onPress: async () => {
+                        try {
+                            setDeleting(true);
+                            const { deleteSale } = await import("../src/db/repository");
+                            await deleteSale(db, sale.id);
+                            Alert.alert("تم الحذف", "تم حذف الفاتورة وإرجاع الكميات إلى المخزون.");
+                            router.replace("/(tabs)/sales");
+                        } catch (error) {
+                            console.error("Failed to delete sale:", error);
+                            Alert.alert("خطأ", error instanceof Error ? error.message : "تعذر حذف الفاتورة.");
+                        } finally {
+                            setDeleting(false);
+                        }
+                    },
+                },
+            ]
+        );
     };
 
     if (loading) {
@@ -260,6 +292,21 @@ export default function SaleDetailsScreen() {
                     )}
                     <Text style={styles.shareButtonText}>
                         {sharing ? "جاري تجهيز الفاتورة..." : "إعادة مشاركة الفاتورة PDF"}
+                    </Text>
+                </Pressable>
+
+                <Pressable
+                    style={[styles.deleteButton, deleting && styles.disabledButton]}
+                    onPress={handleDeleteSale}
+                    disabled={deleting || sharing}
+                >
+                    {deleting ? (
+                        <ActivityIndicator color={colors.white} />
+                    ) : (
+                        <Trash2 size={20} color={colors.white} />
+                    )}
+                    <Text style={styles.deleteButtonText}>
+                        {deleting ? "جاري حذف الفاتورة..." : "حذف الفاتورة وإرجاع المخزون"}
                     </Text>
                 </Pressable>
             </ScrollView>
@@ -516,6 +563,21 @@ const styles = StyleSheet.create({
     },
     disabledButton: {
         opacity: 0.7,
+    },
+    deleteButton: {
+        height: 54,
+        borderRadius: radius.md,
+        backgroundColor: "#B42318",
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: spacing.sm,
+        marginTop: spacing.xs,
+    },
+    deleteButtonText: {
+        fontFamily: fonts.heading,
+        fontSize: typography.body,
+        color: colors.white,
     },
     shareButtonText: {
         fontFamily: fonts.heading,
