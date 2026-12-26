@@ -364,7 +364,7 @@ export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: strin
     const pulled = await callCloud<{ changes: CloudChange[]; cursor: number }>(
       authToken, "sync", { events: [], cursor, deviceId: currentDevice }
     );
-    await applyChanges(db, idToken, pulled.changes);
+    await applyChanges(db, authToken, pulled.changes);
     downloaded += pulled.changes.length;
     cursor = pulled.cursor;
     await saveCursor(db, cursor);
@@ -381,9 +381,9 @@ export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: strin
       changes: CloudChange[];
       cursor: number;
       acknowledged: string[];
-    }>(idToken, "sync", { events: queue, cursor, deviceId: currentDevice });
+    }>(authToken, "sync", { events: outgoing, cursor, deviceId: currentDevice });
 
-    await applyChanges(db, idToken, result.changes);
+    await applyChanges(db, authToken, result.changes);
     downloaded += result.changes.length;
     cursor = result.cursor;
     await saveCursor(db, cursor);
@@ -399,9 +399,9 @@ export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: strin
   }
 
   const finalPull = await callCloud<{ changes: CloudChange[]; cursor: number }>(
-    idToken, "sync", { events: [], cursor, deviceId: currentDevice }
+    authToken, "sync", { events: [], cursor, deviceId: currentDevice }
   );
-  await applyChanges(db, idToken, finalPull.changes);
+  await applyChanges(db, authToken, finalPull.changes);
   downloaded += finalPull.changes.length;
   await saveCursor(db, finalPull.cursor);
 
