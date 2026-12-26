@@ -352,7 +352,7 @@ export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: strin
   for (let batch = 0; batch < 10; batch++) {
     const queue = await db.getAllAsync<QueueEvent>(
       "SELECT id,entity_type,entity_id,operation,payload FROM sync_queue " +
-      "WHERE status='pending' ORDER BY created_at ASC LIMIT 100"
+      "WHERE status='pending' ORDER BY created_at ASC, rowid ASC LIMIT 100"
     );
     if (!queue.length) break;
 
