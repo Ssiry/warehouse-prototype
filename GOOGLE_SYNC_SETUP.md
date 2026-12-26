@@ -75,8 +75,9 @@ Do the first upload from the device that has the most complete and correct local
 - Spreadsheet writes are idempotent by operation ID in SyncLedger.
 - The client pushes pending queue operations, pulls cloud changes, and removes acknowledged queue entries only.
 - Product, category, movement, sale, and sale-item records are represented in Sheets.
-- The Drive API endpoints for file upload/download and the Drive folder structure are present. Product-photo transfer and invoice-PDF transfer still need to be wired into the client sync flow before relying on cross-device images or PDF archives.
+- Product photos are uploaded to Drive and downloaded to other devices during sync. Invoice PDFs are saved locally, queued while offline, uploaded to the Drive Invoices folder when sync resumes, and their Drive file IDs are stored with the invoice in Sheets. The app does not yet provide an in-app PDF download button on other devices; the files are available in Drive.
 - The sync engine is a first synchronization layer, not a transactional multi-user database. If two devices sell the same last units while both are offline, both local sales can be created. The server currently records both event streams and does not provide a real-time stock reservation/locking guarantee. For strict stock control, sales must be validated online by a trusted backend before final confirmation.
+- Automatic sync runs while the app is open and the device is online (on connection, foreground, and a periodic interval). It is not a guaranteed background job after the app is force-closed.
 - Keep the local database. Never clear warehouse tables after cloud upload. Only acknowledged rows in the sync queue are removed.
 
 ## Troubleshooting
