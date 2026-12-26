@@ -844,6 +844,119 @@ export async function getDashboard(
 }
 
 
+export async function deleteSale(
+  db: SQLiteDatabase,
+  saleId: string
+): Promise<void> {
+  await db.withTransactionAsync(async () => {
+    const sale = await db.getFirstAsync<{
+      id: string;
+      invoice_number: string;
+    }>(
+      "SELECT id, invoice_number FROM sales WHERE id = ?",
+      saleId
+    );
+
+    if (!sale) {
+      throw new Error("الفاتورة غير موجودة أو تم حذفها بالفعل.");
+    }
+
+    const items = await db.getAllAsync<{
+      product_id: string;
+      quantity: number;
+      purchase_price: number;
+      unit_price: number;
+    }>(
+      `SELECT product_id, quantity, purchase_price, unit_price
+       FROM sale_items
+       WHERE sale_id = ?`,
+      saleId
+    );
+
+    const movements = await db.getAllAsync<{
+      id: string;
+      product_id: string;
+      type: string;
+      quantity: number;
+      note: string | null;
+      purchase_price: number | null;
+      selling_price: number | null;
+      created_at: string;
+    }>(
+      `SELECT id, product_id, type, quantity, note,
+              purchase_price, selling_price, created_at
+       FROM stock_movements
+       WHERE sale_id = ?`,
+      saleId
+    );
+
+    const timestamp = now();
+
+    // Keep the original OUT movements as an audit trail, but detach them
+    // from the invoice before deleting the invoice row.
+    for (const movement of movements) {
+      const updatedMovement = {
+        ...movement,
+        sale_id: null,
+        note: `إلغاء فاتورة ${sale.invoice_number} - حركة البيع الأصلية`,
+      };
+
+      await db.runAsync(
+        "UPDATE stock_movements SET sale_id = NULL, note = ? WHERE id = ?",
+        updatedMovement.note,
+        movement.id
+      );
+
+      await db.runAsync(
+        "DELETE FROM sync_queue WHERE entity_type = 'movement' AND entity_id = ?",
+        movement.id
+      );
+
+      await enqueue(db, "movement", movement.id, "update", updatedMovement);
+    }
+
+    // Stock is calculated from movements, so restore it with compensating IN entries.
+    for (const item of items) {
+      const movementId = uid();
+      const payload = {
+        id: movementId,
+        product_id: item.product_id,
+        type: "IN" as const,
+        quantity: item.quantity,
+        note: `استرجاع مخزون بسبب حذف فاتورة ${sale.invoice_number}`,
+        purchase_price: item.purchase_price,
+        selling_price: item.unit_price,
+        sale_id: null,
+        created_at: timestamp,
+      };
+
+      await db.runAsync(
+        `INSERT INTO stock_movements (
+          id, product_id, type, quantity, note,
+          purchase_price, selling_price, sale_id, created_at
+        ) VALUES (?, ?, 'IN', ?, ?, ?, ?, NULL, ?)`,
+        movementId,
+        item.product_id,
+        item.quantity,
+        payload.note,
+        item.purchase_price,
+        item.unit_price,
+        timestamp
+      );
+
+      await enqueue(db, "movement", movementId, "create", payload);
+    }
+
+    await db.runAsync("DELETE FROM sale_items WHERE sale_id = ?", saleId);
+    await db.runAsync("DELETE FROM sales WHERE id = ?", saleId);
+
+    await enqueue(db, "sale", saleId, "delete", {
+      id: saleId,
+      invoice_number: sale.invoice_number,
+    });
+  });
+}
+
 export type SaleSummary = {
   id: string;
   invoice_number: string;
