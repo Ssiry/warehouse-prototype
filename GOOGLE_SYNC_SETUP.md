@@ -63,7 +63,7 @@ Then restart Metro with a clean cache and rebuild the native development app.
 2. Sign in with the shared warehouse Google account.
 3. Press Sync now on the device that currently contains the correct warehouse data.
 4. The backend creates one spreadsheet with Categories, Products, StockMovements, Sales, SaleItems, and SyncLedger.
-5. It also creates FlashLight Warehouse in Drive with Product Images, Invoices, and Database Backups folders.
+5. It also creates FlashLight Warehouse in Drive with Product Images and Invoices folders.
 6. The initial local database is uploaded as the first cloud snapshot.
 7. Connect the other devices using the same Google account and press Sync now to receive the cloud event history.
 
