@@ -386,14 +386,28 @@ export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: strin
     if (result.bootstrapped) {
       cursor = result.cursor;
       await saveCursor(db, cursor);
+      await saveSetting(db, "google_sync_snapshot_merged", "1");
       // The initial snapshot contains every current local record.
       await db.runAsync("DELETE FROM sync_queue");
     }
-  } else if (cursor === 0) {
-    // A newly connected device must receive the cloud history before pushing local pending changes.
-    const pulled = await pullAllChanges(db, authToken, currentDevice, cursor);
-    downloaded += pulled.downloaded;
-    cursor = pulled.cursor;
+  }
+
+  // Always pull cloud changes before pushing local pending operations.
+  const prePull = await pullAllChanges(db, authToken, currentDevice, cursor);
+  downloaded += prePull.downloaded;
+  cursor = prePull.cursor;
+
+  // Merge pre-existing records from this device once, without deleting cloud data.
+  if (await readSetting(db, "google_sync_snapshot_merged") !== "1") {
+    const localSnapshot = await snapshot(db, authToken);
+    await callCloud(idToken, "mergeSnapshot", {
+      snapshot: localSnapshot,
+      deviceId: currentDevice,
+    });
+    const mergedPull = await pullAllChanges(db, authToken, currentDevice, cursor);
+    downloaded += mergedPull.downloaded;
+    cursor = mergedPull.cursor;
+    await saveSetting(db, "google_sync_snapshot_merged", "1");
   }
 
   for (let batch = 0; batch < 10; batch++) {
