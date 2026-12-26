@@ -377,6 +377,16 @@ export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: strin
     );
     if (!queue.length) break;
 
+    const outgoing: QueueEvent[] = [];
+    for (const event of queue) {
+      if (event.entity_type === "product" && event.operation !== "delete") {
+        const payload = await prepareProductPayload(db, authToken, JSON.parse(event.payload));
+        outgoing.push({ ...event, payload: JSON.stringify(payload) });
+      } else {
+        outgoing.push(event);
+      }
+    }
+
     const result = await callCloud<{
       changes: CloudChange[];
       cursor: number;
