@@ -340,6 +340,15 @@ export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: strin
 
   if (initialized.needsBootstrap) {
     const initial = await snapshot(db, idToken);
+    const initialCount =
+      initial.categories.length +
+      initial.products.length +
+      initial.movements.length +
+      initial.sales.length +
+      initial.saleItems.length;
+    if (initialCount === 0) {
+      throw new Error("لا توجد بيانات مخزن على هذا الجهاز. ابدأ المزامنة أولاً من الجهاز الذي يحتوي على بيانات المخزن الحالية.");
+    }
     const result = await callCloud<{ cursor: number; bootstrapped: boolean }>(
       idToken, "bootstrap", { snapshot: initial, deviceId: currentDevice }
     );
