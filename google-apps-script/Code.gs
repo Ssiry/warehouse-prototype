@@ -315,14 +315,34 @@ function uploadFile_(file) {
   const mimeType = String(file.mimeType || "application/octet-stream");
   const base64 = String(file.base64 || "");
   const kind = String(file.kind || "product");
+  const fileKey = String(file.fileKey || "");
+  const props = PropertiesService.getScriptProperties();
   const parentId = kind === "invoice"
-    ? PropertiesService.getScriptProperties().getProperty("INVOICES_FOLDER_ID")
-    : PropertiesService.getScriptProperties().getProperty("PRODUCT_IMAGES_FOLDER_ID");
+    ? props.getProperty("INVOICES_FOLDER_ID")
+    : props.getProperty("PRODUCT_IMAGES_FOLDER_ID");
   if (!parentId) throw new Error("Drive folders are not initialized.");
   if (!base64 || base64.length > 8 * 1024 * 1024) throw new Error("File is empty or exceeds the 6 MB upload limit.");
+
+  // Stable file keys make retries idempotent if the network drops after Drive saved the file.
+  const propertyKey = fileKey ? "DRIVE_FILE_" + Utilities.base64EncodeWebSafe(fileKey) : "";
+  if (propertyKey) {
+    const existingId = props.getProperty(propertyKey);
+    if (existingId) {
+      try {
+        const existingFile = DriveApp.getFileById(existingId);
+        if (!existingFile.isTrashed()) {
+          return { fileId: existingId, name: existingFile.getName(), mimeType: existingFile.getMimeType() };
+        }
+      } catch (_) {
+        props.deleteProperty(propertyKey);
+      }
+    }
+  }
+
   const bytes = Utilities.base64Decode(base64);
   const blob = Utilities.newBlob(bytes, mimeType, name);
   const fileObject = DriveApp.getFolderById(parentId).createFile(blob);
+  if (propertyKey) props.setProperty(propertyKey, fileObject.getId());
   return { fileId: fileObject.getId(), name: fileObject.getName(), mimeType: fileObject.getMimeType() };
 }
 
