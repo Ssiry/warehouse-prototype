@@ -325,8 +325,8 @@ async function applyChange(db: SQLiteDatabase, idToken: string, change: CloudCha
   }
 }
 
-async function applyChanges(db: SQLiteDatabase, changes: CloudChange[]) {
-  for (const change of changes) await applyChange(db, change);
+async function applyChanges(db: SQLiteDatabase, idToken: string, changes: CloudChange[]) {
+  for (const change of changes) await applyChange(db, idToken, change);
 }
 
 export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: string) {
@@ -373,7 +373,7 @@ export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: strin
       acknowledged: string[];
     }>(idToken, "sync", { events: queue, cursor, deviceId: currentDevice });
 
-    await applyChanges(db, result.changes);
+    await applyChanges(db, idToken, result.changes);
     downloaded += result.changes.length;
     cursor = result.cursor;
     await saveCursor(db, cursor);
