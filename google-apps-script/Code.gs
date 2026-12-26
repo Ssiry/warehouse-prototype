@@ -1,0 +1,343 @@
+/**
+ * Flash Light Warehouse - Google Sheets + Drive sync backend.
+ *
+ * Deploy as a Web App:
+ *   Execute as: Me
+ *   Who has access: Anyone
+ *
+ * Security: every request must include a Google ID token. The token audience
+ * and verified email are checked against Script Properties before any action.
+ *
+ * Required Script Properties:
+ *   OWNER_EMAIL = the shared warehouse Google account email
+ *   GOOGLE_OAUTH_CLIENT_IDS = comma-separated OAuth client IDs (web/android/ios)
+ *
+ * The app never receives a service-account key or the owner's Drive credentials.
+ */
+
+const VERSION = "1.0.0";
+const TABLES = {
+  categories: {
+    sheet: "Categories",
+    headers: ["id", "name", "normalized_name", "created_at"]
+  },
+  product: {
+    sheet: "Products",
+    headers: [
+      "id", "name", "sku", "barcode", "category", "photo_uri",
+      "photos_json", "photos_drive_json", "supplier_name",
+      "purchase_price", "selling_price", "unit", "minimum_stock",
+      "is_active", "created_at", "updated_at"
+    ]
+  },
+  movement: {
+    sheet: "StockMovements",
+    headers: [
+      "id", "product_id", "type", "quantity", "note", "purchase_price",
+      "selling_price", "adjustment_direction", "sale_id", "created_at"
+    ]
+  },
+  sale: {
+    sheet: "Sales",
+    headers: [
+      "id", "invoice_number", "customer_name", "subtotal", "discount",
+      "total", "note", "created_at"
+    ]
+  },
+  sale_item: {
+    sheet: "SaleItems",
+    headers: [
+      "id", "sale_id", "product_id", "product_name", "sku", "barcode",
+      "quantity", "unit_price", "purchase_price", "line_total", "stock_after"
+    ]
+  }
+};
+
+function doGet() {
+  return json_({ ok: true, service: "Flash Light Warehouse Sync", version: VERSION });
+}
+
+function doPost(e) {
+  try {
+    const body = JSON.parse((e && e.postData && e.postData.contents) || "{}");
+    const identity = verifyIdentity_(body.idToken);
+    const lock = LockService.getScriptLock();
+    lock.waitLock(30000);
+    try {
+      const result = route_(body, identity);
+      return json_({ ok: true, result: result, version: VERSION });
+    } finally {
+      lock.releaseLock();
+    }
+  } catch (error) {
+    return json_({
+      ok: false,
+      error: String(error && error.message ? error.message : error)
+    });
+  }
+}
+
+function verifyIdentity_(idToken) {
+  if (!idToken) throw new Error("Google sign-in is required.");
+  const props = PropertiesService.getScriptProperties();
+  const ownerEmail = String(props.getProperty("OWNER_EMAIL") || "").trim().toLowerCase();
+  const audiences = String(props.getProperty("GOOGLE_OAUTH_CLIENT_IDS") || "")
+    .split(",").map(function (v) { return v.trim(); }).filter(Boolean);
+  if (!ownerEmail || audiences.length === 0) {
+    throw new Error("Backend setup is incomplete: configure OWNER_EMAIL and GOOGLE_OAUTH_CLIENT_IDS.");
+  }
+
+  const response = UrlFetchApp.fetch(
+    "https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(idToken),
+    { muteHttpExceptions: true }
+  );
+  if (response.getResponseCode() !== 200) throw new Error("Google sign-in token is invalid or expired.");
+  const token = JSON.parse(response.getContentText());
+  const email = String(token.email || "").toLowerCase();
+  if (token.email_verified !== "true" && token.email_verified !== true) {
+    throw new Error("Google account email is not verified.");
+  }
+  if (email !== ownerEmail) throw new Error("Use the shared warehouse Google account: " + ownerEmail);
+  if (audiences.indexOf(String(token.aud || "")) === -1) {
+    throw new Error("Google OAuth client ID is not authorized in Apps Script settings.");
+  }
+  return { email: email };
+}
+
+function route_(body, identity) {
+  const action = String(body.action || "");
+  if (action === "initialize") return initialize_(identity);
+  if (action === "bootstrap") return bootstrap_(body.snapshot || {}, body.deviceId || "unknown");
+  if (action === "sync") return sync_(body.events || [], Number(body.cursor || 0), body.deviceId || "unknown");
+  if (action === "uploadFile") return uploadFile_(body.file || {});
+  if (action === "downloadFile") return downloadFile_(String(body.fileId || ""));
+  throw new Error("Unsupported action.");
+}
+
+function initialize_(identity) {
+  const props = PropertiesService.getScriptProperties();
+  let spreadsheetId = props.getProperty("SPREADSHEET_ID");
+  let rootFolderId = props.getProperty("ROOT_FOLDER_ID");
+  let spreadsheet;
+
+  if (spreadsheetId) {
+    spreadsheet = SpreadsheetApp.openById(spreadsheetId);
+  } else {
+    spreadsheet = SpreadsheetApp.create("Flash Light Warehouse");
+    spreadsheetId = spreadsheet.getId();
+    props.setProperty("SPREADSHEET_ID", spreadsheetId);
+  }
+
+  Object.keys(TABLES).forEach(function (key) {
+    ensureSheet_(spreadsheet, TABLES[key].sheet, TABLES[key].headers);
+  });
+  ensureSheet_(spreadsheet, "SyncLedger", [
+    "sequence", "operation_id", "entity_type", "entity_id",
+    "operation", "payload_json", "device_id", "processed_at"
+  ]);
+
+  if (!rootFolderId) {
+    const root = DriveApp.createFolder("FlashLight Warehouse");
+    rootFolderId = root.getId();
+    props.setProperty("ROOT_FOLDER_ID", rootFolderId);
+    props.setProperty("PRODUCT_IMAGES_FOLDER_ID", root.createFolder("Product Images").getId());
+    props.setProperty("INVOICES_FOLDER_ID", root.createFolder("Invoices").getId());
+    props.setProperty("BACKUPS_FOLDER_ID", root.createFolder("Database Backups").getId());
+  }
+  return {
+    spreadsheetId: spreadsheetId,
+    spreadsheetUrl: spreadsheet.getUrl(),
+    rootFolderId: rootFolderId,
+    email: identity.email,
+    version: VERSION
+  };
+}
+
+function bootstrap_(snapshot, deviceId) {
+  const props = PropertiesService.getScriptProperties();
+  const spreadsheetId = props.getProperty("SPREADSHEET_ID");
+  if (!spreadsheetId) throw new Error("Run initialize before bootstrap.");
+  const ledger = SpreadsheetApp.openById(spreadsheetId).getSheetByName("SyncLedger");
+  if (ledger.getLastRow() > 1) {
+    return { skipped: true, reason: "Cloud history already exists.", cursor: ledger.getLastRow() - 1 };
+  }
+
+  const rows = [
+    ["categories", snapshot.categories || []],
+    ["product", snapshot.products || []],
+    ["movement", snapshot.movements || []],
+    ["sale", snapshot.sales || []],
+    ["sale_item", snapshot.saleItems || []]
+  ];
+  rows.forEach(function (entry) {
+    entry[1].forEach(function (record) {
+      applyRecord_(entry[0], "upsert", record);
+      appendLedger_(record.id, entry[0], record.id, "upsert", record, deviceId);
+    });
+  });
+  return { bootstrapped: true, cursor: ledger.getLastRow() - 1 };
+}
+
+function sync_(events, cursor, deviceId) {
+  const props = PropertiesService.getScriptProperties();
+  const spreadsheetId = props.getProperty("SPREADSHEET_ID");
+  if (!spreadsheetId) throw new Error("Run initialize before syncing.");
+  if (!Array.isArray(events) || events.length > 200) throw new Error("Send between 0 and 200 events per batch.");
+
+  const spreadsheet = SpreadsheetApp.openById(spreadsheetId);
+  const ledger = spreadsheet.getSheetByName("SyncLedger");
+  const known = ledgerOperationIds_(ledger);
+
+  events.forEach(function (event) {
+    const operationId = String(event.id || "");
+    if (!operationId || known[operationId]) return;
+    const entityType = String(event.entity_type || "");
+    const operation = String(event.operation || "");
+    let payload;
+    try { payload = typeof event.payload === "string" ? JSON.parse(event.payload) : event.payload; }
+    catch (_) { throw new Error("Invalid payload for operation " + operationId); }
+    if (!payload || typeof payload !== "object") throw new Error("Missing payload for operation " + operationId);
+
+    if (entityType === "sale" && operation === "delete") {
+      deleteRecord_("sale", String(event.entity_id || payload.id || ""));
+    } else {
+      applyRecord_(entityType, operation, payload);
+    }
+    appendLedger_(operationId, entityType, String(event.entity_id || payload.id || ""), operation, payload, deviceId);
+    known[operationId] = true;
+  });
+
+  const lastRow = ledger.getLastRow();
+  const startRow = Math.max(2, cursor + 2);
+  let changes = [];
+  if (lastRow >= startRow) {
+    changes = ledger.getRange(startRow, 1, lastRow - startRow + 1, 8).getValues().map(function (row, index) {
+      return {
+        cursor: startRow + index - 1,
+        operationId: String(row[1]),
+        entityType: String(row[2]),
+        entityId: String(row[3]),
+        operation: String(row[4]),
+        payload: safeJson_(row[5]),
+        deviceId: String(row[6]),
+        processedAt: String(row[7])
+      };
+    });
+  }
+  return { changes: changes, cursor: Math.max(cursor, lastRow - 1), hasMore: false };
+}
+
+function applyRecord_(entityType, operation, payload) {
+  const table = TABLES[entityType];
+  if (!table) throw new Error("Unsupported entity type: " + entityType);
+  if (operation === "delete") {
+    deleteRecord_(entityType, String(payload.id || ""));
+    return;
+  }
+  const id = String(payload.id || "");
+  if (!id) throw new Error("Every cloud record must have a stable id.");
+  const spreadsheetId = PropertiesService.getScriptProperties().getProperty("SPREADSHEET_ID");
+  const sheet = SpreadsheetApp.openById(spreadsheetId).getSheetByName(table.sheet);
+  const headers = table.headers;
+  const row = headers.map(function (header) {
+    const value = payload[header];
+    if (value === undefined || value === null) return "";
+    return typeof value === "object" ? JSON.stringify(value) : value;
+  });
+  const idColumn = headers.indexOf("id") + 1;
+  const lastRow = sheet.getLastRow();
+  let targetRow = -1;
+  if (lastRow >= 2) {
+    const found = sheet.getRange(2, idColumn, lastRow - 1, 1)
+      .createTextFinder(id).matchEntireCell(true).findNext();
+    if (found) targetRow = found.getRow();
+  }
+  if (targetRow > 0) sheet.getRange(targetRow, 1, 1, headers.length).setValues([row]);
+  else sheet.appendRow(row);
+}
+
+function deleteRecord_(entityType, id) {
+  if (!id) return;
+  const table = TABLES[entityType];
+  if (!table) throw new Error("Unsupported entity type: " + entityType);
+  const spreadsheetId = PropertiesService.getScriptProperties().getProperty("SPREADSHEET_ID");
+  const spreadsheet = SpreadsheetApp.openById(spreadsheetId);
+  if (entityType === "sale") deleteRowsByValue_(spreadsheet.getSheetByName("SaleItems"), 2, id);
+  deleteRowsByValue_(spreadsheet.getSheetByName(table.sheet), 1, id);
+}
+
+function deleteRowsByValue_(sheet, column, value) {
+  if (!sheet || sheet.getLastRow() < 2) return;
+  const matches = sheet.getRange(2, column, sheet.getLastRow() - 1, 1)
+    .createTextFinder(value).matchEntireCell(true).findAll();
+  matches.reverse().forEach(function (cell) { sheet.deleteRow(cell.getRow()); });
+}
+
+function appendLedger_(operationId, entityType, entityId, operation, payload, deviceId) {
+  const spreadsheetId = PropertiesService.getScriptProperties().getProperty("SPREADSHEET_ID");
+  const sheet = SpreadsheetApp.openById(spreadsheetId).getSheetByName("SyncLedger");
+  sheet.appendRow([
+    sheet.getLastRow(),
+    operationId,
+    entityType,
+    entityId,
+    operation,
+    JSON.stringify(payload),
+    deviceId,
+    new Date().toISOString()
+  ]);
+}
+
+function ledgerOperationIds_(sheet) {
+  const result = {};
+  if (sheet.getLastRow() < 2) return result;
+  sheet.getRange(2, 2, sheet.getLastRow() - 1, 1).getValues().forEach(function (row) {
+    result[String(row[0])] = true;
+  });
+  return result;
+}
+
+function uploadFile_(file) {
+  const name = String(file.name || "attachment");
+  const mimeType = String(file.mimeType || "application/octet-stream");
+  const base64 = String(file.base64 || "");
+  const kind = String(file.kind || "product");
+  const parentId = kind === "invoice"
+    ? PropertiesService.getScriptProperties().getProperty("INVOICES_FOLDER_ID")
+    : PropertiesService.getScriptProperties().getProperty("PRODUCT_IMAGES_FOLDER_ID");
+  if (!parentId) throw new Error("Drive folders are not initialized.");
+  if (!base64 || base64.length > 8 * 1024 * 1024) throw new Error("File is empty or exceeds the 6 MB upload limit.");
+  const bytes = Utilities.base64Decode(base64);
+  const blob = Utilities.newBlob(bytes, mimeType, name);
+  const fileObject = DriveApp.getFolderById(parentId).createFile(blob);
+  return { fileId: fileObject.getId(), name: fileObject.getName(), mimeType: fileObject.getMimeType() };
+}
+
+function downloadFile_(fileId) {
+  if (!fileId) throw new Error("Missing Drive file ID.");
+  const file = DriveApp.getFileById(fileId);
+  return {
+    fileId: fileId,
+    name: file.getName(),
+    mimeType: file.getMimeType(),
+    base64: Utilities.base64Encode(file.getBlob().getBytes())
+  };
+}
+
+function ensureSheet_(spreadsheet, name, headers) {
+  let sheet = spreadsheet.getSheetByName(name);
+  if (!sheet) sheet = spreadsheet.insertSheet(name);
+  if (sheet.getLastRow() === 0) {
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sheet.setFrozenRows(1);
+  }
+}
+
+function safeJson_(value) {
+  try { return JSON.parse(String(value || "{}")); } catch (_) { return {}; }
+}
+
+function json_(value) {
+  return ContentService.createTextOutput(JSON.stringify(value))
+    .setMimeType(ContentService.MimeType.JSON);
+}
