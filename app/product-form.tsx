@@ -1,13 +1,11 @@
-
+import styles from "../src/styles/app-product-form.styles";
 import { useCallback, useEffect, useState } from "react";
 import {
-  Alert,
   Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -17,6 +15,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import * as ImagePicker from "expo-image-picker";
 import * as FileSystem from "expo-file-system/legacy";
+import { goBackOrReplace } from "../src/utils/navigation";
 import {
   createCategory,
   generateBarcode,
@@ -24,20 +23,20 @@ import {
   getProductPhotos,
   getStockByProduct,
   listCategories,
+  listSuppliers,
   saveProduct,
   setProductStock,
   type Category,
+  type Supplier,
 } from "../src/db/repository";
 import {
   colors,
-  fonts,
-  spacing,
-  radius,
-  typography,
-  layout,
 } from "../src/theme";
-import { Camera, ImagePlus, Plus, X, ChevronLeft, ChevronRight } from "lucide-react-native";
+import { Camera, ImagePlus, Plus, X, ChevronLeft, ChevronRight, Package } from "lucide-react-native";
 import QRCodePreview from "../src/components/QRCodePreview";
+import { Alert } from "../src/components/AppAlert";
+import { Header } from "../src/ui";
+import ScreenSkeleton from "../src/components/ScreenSkeleton";
 
 export default function ProductFormScreen() {
   const db = useSQLiteContext();
@@ -52,6 +51,10 @@ export default function ProductFormScreen() {
   const [newCategory, setNewCategory] = useState("");
   const [showNewCategory, setShowNewCategory] = useState(false);
   const [supplierName, setSupplierName] = useState("");
+  const [supplierAddress, setSupplierAddress] = useState("");
+  const [supplierPhone, setSupplierPhone] = useState("");
+  const [supplierId, setSupplierId] = useState<string | null>(null);
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [purchasePrice, setPurchasePrice] = useState("0");
   const [sellingPrice, setSellingPrice] = useState("0");
   const [initialQuantity, setInitialQuantity] = useState("0");
@@ -60,10 +63,15 @@ export default function ProductFormScreen() {
   const [minimum, setMinimum] = useState("0");
   const [photos, setPhotos] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
+  const [formLoading, setFormLoading] = useState(true);
 
   const loadCategories = useCallback(async () => {
     const result = await listCategories(db);
     setCategories(result);
+  }, [db]);
+
+  const loadSuppliers = useCallback(async () => {
+    setSuppliers(await listSuppliers(db));
   }, [db]);
 
   useEffect(() => {
@@ -72,6 +80,7 @@ export default function ProductFormScreen() {
     async function loadForm() {
       try {
         await loadCategories();
+        await loadSuppliers();
 
         if (id) {
           const product = await getProduct(db, id);
@@ -90,6 +99,9 @@ export default function ProductFormScreen() {
           setBarcode(product.barcode ?? "");
           setCategory(product.category ?? "");
           setSupplierName(product.supplier_name ?? "");
+          setSupplierAddress(product.supplier_address ?? "");
+          setSupplierPhone(product.supplier_phone ?? "");
+          setSupplierId(product.supplier_id ?? null);
           setPurchasePrice(String(product.purchase_price ?? 0));
           setSellingPrice(String(product.selling_price ?? 0));
           setMinimum(String(product.minimum_stock));
@@ -102,6 +114,8 @@ export default function ProductFormScreen() {
         if (active) {
           Alert.alert("حدث خطأ", "تعذر تحميل بيانات المنتج.");
         }
+      } finally {
+        if (active) setFormLoading(false);
       }
     }
 
@@ -110,7 +124,15 @@ export default function ProductFormScreen() {
     return () => {
       active = false;
     };
-  }, [db, id, loadCategories]);
+  }, [db, id, loadCategories, loadSuppliers]);
+
+  if (formLoading) {
+    return (
+      <SafeAreaView style={styles.page} edges={["top", "bottom"]}>
+        <ScreenSkeleton variant="form" />
+      </SafeAreaView>
+    );
+  }
 
   const savePhotoLocally = async (sourceUri: string) => {
     const directory = FileSystem.documentDirectory;
@@ -322,6 +344,9 @@ export default function ProductFormScreen() {
         category: category.trim(),
         photos,
         supplier_name: supplierName.trim(),
+        supplier_address: supplierAddress.trim(),
+        supplier_phone: supplierPhone.trim(),
+        supplier_id: supplierId,
         purchase_price: purchase,
         selling_price: selling,
         initial_quantity: id ? 0 : opening,
@@ -330,7 +355,7 @@ export default function ProductFormScreen() {
       if (id) {
         await setProductStock(db, savedProductId, target);
       }
-      router.back();
+      goBackOrReplace("/(tabs)/products");
     } catch (error) {
       Alert.alert(
         "تعذر حفظ المنتج",
@@ -353,15 +378,12 @@ export default function ProductFormScreen() {
           keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
           showsVerticalScrollIndicator={false}
         >
-          <Text style={styles.eyebrow}>إدارة المخزون</Text>
-
-          <Text style={styles.title}>
-            {id ? "تعديل المنتج" : "إضافة منتج جديد"}
-          </Text>
-
-          <Text style={styles.subtitle}>
-            أدخل بيانات المنتج واحفظها لإضافته إلى المخزون.
-          </Text>
+          <Header
+            eyebrow="إدارة المخزون"
+            title={id ? "تعديل المنتج" : "إضافة منتج جديد"}
+            subtitle="أدخل بيانات المنتج واحفظها لإضافته إلى المخزون."
+            icon={<Package size={23} color={colors.primary} />}
+          />
 
           <Text style={styles.label}>صور المنتج</Text>
 
@@ -515,12 +537,69 @@ export default function ProductFormScreen() {
 
           <Text style={styles.sectionTitle}>بيانات المورد والأسعار</Text>
 
-          <Field
-            label="اسم المورد أو الشركة"
-            value={supplierName}
-            onChangeText={setSupplierName}
-            placeholder="اسم المورد أو الشركة"
-          />
+          <Text style={styles.label}>المورد المسجل</Text>
+          {suppliers.length === 0 ? (
+            <View style={styles.supplierEmpty}>
+              <Text style={styles.emptyText}>
+                لا يوجد موردون مسجلون. أضف الموردين من قسم المزيد.
+              </Text>
+              <Pressable
+                style={styles.addSupplierButton}
+                onPress={() => router.push("/(tabs)/settings")}
+              >
+                <Text style={styles.addSupplierText}>فتح إدارة الموردين</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.supplierList}
+            >
+              {suppliers.map((supplier) => {
+                const selected = supplierId === supplier.id;
+                return (
+                  <Pressable
+                    key={supplier.id}
+                    disabled={loading}
+                    onPress={() => {
+                      setSupplierId(selected ? null : supplier.id);
+                      setSupplierName(selected ? "" : supplier.name);
+                      setSupplierAddress(selected ? "" : supplier.address);
+                      setSupplierPhone(selected ? "" : supplier.phone);
+                    }}
+                    style={[
+                      styles.supplierChip,
+                      selected && styles.supplierChipSelected,
+                      loading && styles.disabledControl,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.supplierChipText,
+                        selected && styles.supplierChipTextSelected,
+                      ]}
+                    >
+                      {supplier.name}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          )}
+
+          {supplierId && (
+            <View style={styles.supplierDetails}>
+              <Text style={styles.supplierDetailName}>{supplierName}</Text>
+              {!!supplierAddress && (
+                <Text style={styles.supplierDetailText}>العنوان: {supplierAddress}</Text>
+              )}
+              {!!supplierPhone && (
+                <Text style={styles.supplierDetailText}>الهاتف: {supplierPhone}</Text>
+              )}
+              <Text style={styles.supplierReadonly}>بيانات المورد للعرض فقط وتُدار من قسم الموردين</Text>
+            </View>
+          )}
 
           <Field
             label="سعر الشراء"
@@ -710,7 +789,7 @@ export default function ProductFormScreen() {
               styles.cancel,
               pressed && styles.pressed,
             ]}
-            onPress={() => router.back()}
+            onPress={() => goBackOrReplace("/(tabs)/products")}
             disabled={loading}
           >
             <Text style={styles.cancelText}>إلغاء</Text>
@@ -738,375 +817,3 @@ function Field(props: any) {
 }
 
 
-const styles = StyleSheet.create({
-  page: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  keyboard: {
-    flex: 1,
-  },
-  content: {
-    padding: spacing.screen,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.xxxl,
-  },
-  eyebrow: {
-    color: colors.primary,
-    fontFamily: fonts.english,
-    fontSize: typography.caption,
-    textAlign: "right",
-  },
-  title: {
-    color: colors.dark,
-    fontFamily: fonts.heading,
-    fontSize: typography.display,
-    marginTop: spacing.sm,
-    textAlign: "right",
-    lineHeight: 42,
-  },
-  subtitle: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.body,
-    marginTop: spacing.xs,
-    marginBottom: spacing.xxl,
-    textAlign: "right",
-    lineHeight: 23,
-  },
-  sectionTitle: {
-    color: colors.dark,
-    fontFamily: fonts.heading,
-    fontSize: typography.heading,
-    textAlign: "right",
-    marginTop: spacing.lg,
-    marginBottom: spacing.md,
-    lineHeight: 30,
-  },
-  field: {
-    marginBottom: spacing.lg,
-  },
-  label: {
-    color: colors.dark,
-    fontFamily: fonts.body,
-    fontSize: typography.body,
-    marginBottom: spacing.sm,
-    textAlign: "right",
-  },
-  input: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    height: layout.inputHeight,
-    color: colors.dark,
-    fontFamily: fonts.body,
-    fontSize: typography.body,
-    writingDirection: "rtl",
-  },
-  photoSection: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.md,
-    marginBottom: spacing.xl,
-  },
-  photoGallery: {
-    flexDirection: "row",
-    gap: spacing.md,
-    paddingVertical: spacing.xs,
-  },
-  photoItem: {
-    width: 190,
-    height: 155,
-    borderRadius: radius.md,
-    overflow: "hidden",
-    position: "relative",
-    backgroundColor: colors.surfaceAlt,
-  },
-  photo: {
-    width: "100%",
-    height: "100%",
-  },
-  photoNumber: {
-    position: "absolute",
-    bottom: spacing.sm,
-    left: spacing.sm,
-    minWidth: 25,
-    height: 25,
-    borderRadius: radius.full,
-    backgroundColor: colors.dark,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.sm,
-  },
-  photoNumberText: {
-    color: colors.white,
-    fontFamily: fonts.english,
-    fontSize: typography.caption,
-  },
-  photoPlaceholder: {
-    height: 155,
-    backgroundColor: colors.surfaceAlt,
-    borderRadius: radius.md,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.sm,
-  },
-  photoPlaceholderText: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.body,
-  },
-  photoHint: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.small,
-    textAlign: "right",
-    marginTop: spacing.sm,
-    lineHeight: 19,
-  },
-  photoCount: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.small,
-    textAlign: "right",
-    marginTop: spacing.sm,
-  },
-  removePhoto: {
-    position: "absolute",
-    top: spacing.sm,
-    right: spacing.sm,
-    width: 30,
-    height: 30,
-    borderRadius: radius.full,
-    backgroundColor: colors.dark,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  photoActions: {
-    flexDirection: "row-reverse",
-    gap: spacing.sm,
-    marginTop: spacing.md,
-  },
-  photoButton: {
-    flex: 1,
-    flexDirection: "row-reverse",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.sm,
-    height: 46,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-  },
-  photoButtonText: {
-    color: colors.primary,
-    fontFamily: fonts.body,
-    fontSize: typography.body,
-  },
-  categoryList: {
-    flexDirection: "row-reverse",
-    flexWrap: "wrap",
-    gap: spacing.sm,
-  },
-  categoryChip: {
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderRadius: radius.full,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  categoryChipSelected: {
-    backgroundColor: colors.tealSoft,
-    borderColor: colors.primary,
-  },
-  categoryChipText: {
-    color: colors.dark,
-    fontFamily: fonts.body,
-    fontSize: typography.body,
-  },
-  categoryChipTextSelected: {
-    color: colors.primary,
-    fontFamily: fonts.body,
-  },
-  emptyText: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.body,
-    textAlign: "right",
-    paddingVertical: spacing.sm,
-  },
-  addCategoryButton: {
-    flexDirection: "row-reverse",
-    alignItems: "center",
-    alignSelf: "flex-start",
-    gap: spacing.sm,
-    paddingVertical: spacing.md,
-    marginBottom: spacing.sm,
-  },
-  addCategoryText: {
-    color: colors.primary,
-    fontFamily: fonts.body,
-    fontSize: typography.body,
-  },
-  newCategoryBox: {
-    backgroundColor: colors.surfaceAlt,
-    padding: spacing.md,
-    borderRadius: radius.md,
-    gap: spacing.md,
-    marginBottom: spacing.lg,
-  },
-  createCategoryButton: {
-    backgroundColor: colors.primary,
-    borderRadius: radius.md,
-    minHeight: 44,
-    padding: spacing.md,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  createCategoryText: {
-    color: colors.white,
-    fontFamily: fonts.heading,
-    fontSize: typography.body,
-  },
-  openingStockBox: {
-    backgroundColor: colors.surfaceAlt,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-  },
-  helperText: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.small,
-    textAlign: "right",
-    marginTop: -spacing.sm,
-    lineHeight: 19,
-  },
-  save: {
-    backgroundColor: colors.primary,
-    borderRadius: radius.md,
-    minHeight: layout.buttonHeight,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: spacing.md,
-  },
-  disabled: {
-    opacity: 0.6,
-  },
-  saveText: {
-    color: colors.white,
-    fontFamily: fonts.heading,
-    fontSize: typography.subtitle,
-  },
-  cancel: {
-    alignItems: "center",
-    padding: spacing.lg,
-  },
-  cancelText: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.body,
-  },
-  qrCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.lg,
-    marginBottom: spacing.lg,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  qrHint: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.body,
-    textAlign: "center",
-    marginTop: spacing.md,
-    lineHeight: 22,
-  },
-  photoReorder: {
-    position: "absolute",
-    bottom: spacing.sm,
-    right: spacing.sm,
-    flexDirection: "row",
-    gap: spacing.xs,
-  },
-  reorderButton: {
-    width: 29,
-    height: 29,
-    borderRadius: radius.sm,
-    backgroundColor: "rgba(40,22,16,0.9)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  stockEditor: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.lg,
-    marginBottom: spacing.lg,
-  },
-  stockEditorLabel: {
-    color: colors.dark,
-    fontFamily: fonts.heading,
-    fontSize: typography.subtitle,
-    textAlign: "right",
-    marginBottom: spacing.sm,
-  },
-  currentStockText: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.body,
-    textAlign: "right",
-    marginBottom: spacing.md,
-  },
-  stockControls: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.md,
-  },
-  stockControlButton: {
-    width: 48,
-    height: 48,
-    borderRadius: radius.md,
-    backgroundColor: colors.tealSoft,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  stockControlText: {
-    color: colors.primary,
-    fontFamily: fonts.english,
-    fontSize: 26,
-  },
-  stockInput: {
-    flex: 1,
-    maxWidth: 130,
-    height: 48,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    color: colors.dark,
-    fontFamily: fonts.english,
-    fontSize: typography.title,
-  },
-  pressed: {
-    opacity: 0.7,
-    transform: [{ scale: 0.97 }],
-  },
-  disabledControl: {
-    opacity: 0.4,
-  },
-
-
-});

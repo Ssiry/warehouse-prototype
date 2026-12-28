@@ -15,6 +15,8 @@ export async function initializeDatabase(db: SQLiteDatabase) {
       photo_uri TEXT,
       photos_json TEXT NOT NULL DEFAULT '[]',
       supplier_name TEXT NOT NULL DEFAULT '',
+      supplier_address TEXT NOT NULL DEFAULT '',
+      supplier_phone TEXT NOT NULL DEFAULT '',
       purchase_price REAL NOT NULL DEFAULT 0,
       selling_price REAL NOT NULL DEFAULT 0,
       unit TEXT NOT NULL DEFAULT 'pcs',
@@ -41,6 +43,18 @@ export async function initializeDatabase(db: SQLiteDatabase) {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS suppliers (
+      id TEXT PRIMARY KEY NOT NULL,
+      name TEXT NOT NULL,
+      address TEXT NOT NULL DEFAULT '',
+      phone TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_suppliers_name
+      ON suppliers(name COLLATE NOCASE);
+
     CREATE TABLE IF NOT EXISTS stock_movements (
       id TEXT PRIMARY KEY NOT NULL,
       product_id TEXT NOT NULL,
@@ -58,6 +72,8 @@ export async function initializeDatabase(db: SQLiteDatabase) {
       id TEXT PRIMARY KEY NOT NULL,
       invoice_number TEXT NOT NULL UNIQUE,
       customer_name TEXT NOT NULL DEFAULT 'عميل نقدي',
+      customer_address TEXT NOT NULL DEFAULT '',
+      customer_phone TEXT NOT NULL DEFAULT '',
       subtotal REAL NOT NULL DEFAULT 0,
       discount REAL NOT NULL DEFAULT 0,
       total REAL NOT NULL DEFAULT 0,
@@ -116,6 +132,18 @@ export async function initializeDatabase(db: SQLiteDatabase) {
 
   if (!saleColumns.some(column => column.name === "pdf_drive_id")) {
     await db.execAsync("ALTER TABLE sales ADD COLUMN pdf_drive_id TEXT;");
+  }
+
+  if (!saleColumns.some(column => column.name === "customer_address")) {
+    await db.execAsync(
+      "ALTER TABLE sales ADD COLUMN customer_address TEXT NOT NULL DEFAULT '';"
+    );
+  }
+
+  if (!saleColumns.some(column => column.name === "customer_phone")) {
+    await db.execAsync(
+      "ALTER TABLE sales ADD COLUMN customer_phone TEXT NOT NULL DEFAULT '';"
+    );
   }
 
   // Safe migration: preserve stock after each sale item.
@@ -198,6 +226,49 @@ export async function initializeDatabase(db: SQLiteDatabase) {
       "ALTER TABLE products ADD COLUMN supplier_name TEXT NOT NULL DEFAULT '';"
     );
   }
+
+  if (!productColumns.some(column => column.name === "supplier_id")) {
+    await db.execAsync(
+      "ALTER TABLE products ADD COLUMN supplier_id TEXT;"
+    );
+  }
+
+  if (!productColumns.some(column => column.name === "supplier_address")) {
+    await db.execAsync(
+      "ALTER TABLE products ADD COLUMN supplier_address TEXT NOT NULL DEFAULT '';"
+    );
+  }
+
+  if (!productColumns.some(column => column.name === "supplier_phone")) {
+    await db.execAsync(
+      "ALTER TABLE products ADD COLUMN supplier_phone TEXT NOT NULL DEFAULT '';"
+    );
+  }
+
+  await db.execAsync(`
+    INSERT OR IGNORE INTO suppliers (id, name, address, phone, created_at, updated_at)
+    SELECT
+      lower(hex(randomblob(16))),
+      trim(supplier_name),
+      COALESCE(trim(supplier_address), ''),
+      COALESCE(trim(supplier_phone), ''),
+      datetime('now'),
+      datetime('now')
+    FROM products
+    WHERE supplier_name IS NOT NULL AND trim(supplier_name) <> ''
+    GROUP BY lower(trim(supplier_name)), COALESCE(trim(supplier_address), ''), COALESCE(trim(supplier_phone), '');
+
+    UPDATE products
+    SET supplier_id = (
+      SELECT s.id
+      FROM suppliers s
+      WHERE lower(trim(s.name)) = lower(trim(products.supplier_name))
+        AND trim(COALESCE(s.address, '')) = trim(COALESCE(products.supplier_address, ''))
+        AND trim(COALESCE(s.phone, '')) = trim(COALESCE(products.supplier_phone, ''))
+      LIMIT 1
+    )
+    WHERE supplier_id IS NULL AND trim(COALESCE(supplier_name, '')) <> '';
+  `);
 
   if (!productColumns.some(column => column.name === "purchase_price")) {
     await db.execAsync(

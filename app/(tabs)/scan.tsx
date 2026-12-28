@@ -1,7 +1,7 @@
-import React, { useRef, useState } from "react";
+import styles from "../../src/styles/app-tabs-scan.styles";
+import { useRef, useState } from "react";
 import {
     ActivityIndicator,
-    Alert,
     Image,
     Pressable,
     ScrollView,
@@ -10,10 +10,11 @@ import {
     TextInput,
     View,
 } from "react-native";
+import { Alert } from "../../src/components/AppAlert";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useSQLiteContext } from "expo-sqlite";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import {
     ArrowLeft,
     Camera,
@@ -21,7 +22,6 @@ import {
     ScanLine,
 } from "lucide-react-native";
 import * as Print from "expo-print";
-import * as Sharing from "expo-sharing";
 import * as bwipjs from "@bwip-js/react-native";
 import {
     createMovement,
@@ -29,8 +29,13 @@ import {
     getProductByBarcode,
     getProductPhotos,
     getStockByProduct,
+    findSaleByInvoiceIdentifier,
     Product,
 } from "../../src/db/repository";
+import { invoiceIdFromQr } from "../../src/utils/qrCodes";
+import { goBackOrReplace } from "../../src/utils/navigation";
+import { Header } from "../../src/ui";
+import ScreenSkeleton from "../../src/components/ScreenSkeleton";
 import {
     colors,
     fonts,
@@ -43,6 +48,7 @@ import {
 export default function ScanScreen() {
     const db = useSQLiteContext();
     const router = useRouter();
+    const params = useLocalSearchParams<{ returnTo?: string; searchMode?: string }>();
     const [permission, requestPermission] = useCameraPermissions();
     const [quantity, setQuantity] = useState("1");
     const [saleLoading, setSaleLoading] = useState(false);
@@ -180,12 +186,32 @@ export default function ScanScreen() {
 
         try {
             const value = data.trim();
-            const prefix = "warehouse://product/";
+            const productPrefix = "warehouse://product/";
+            const invoiceIdentifier = invoiceIdFromQr(value);
+            if (invoiceIdentifier !== null) {
+                const invoice = await findSaleByInvoiceIdentifier(db, invoiceIdentifier);
+                if (!invoice) {
+                    setMessage("لم يتم العثور على الفاتورة المرتبطة بهذا الرمز.");
+                    return;
+                }
+                if (params.searchMode === "1" && params.returnTo === "/(tabs)/sales") {
+                    router.replace({
+                        pathname: "/(tabs)/sales",
+                        params: { barcode: invoice.invoice_number },
+                    });
+                } else {
+                    router.replace({
+                        pathname: "/sale-details",
+                        params: { id: invoice.id },
+                    });
+                }
+                return;
+            }
 
             let foundProduct: Product | null = null;
 
-            if (value.startsWith(prefix)) {
-                const productId = value.slice(prefix.length).trim();
+            if (value.startsWith(productPrefix)) {
+                const productId = value.slice(productPrefix.length).trim();
 
                 if (!productId) {
                     setMessage("لم يتم العثور على رقم المنتج داخل الرمز.");
@@ -199,6 +225,25 @@ export default function ScanScreen() {
 
             if (!foundProduct || !foundProduct.is_active) {
                 setMessage("المنتج غير موجود أو لم يعد متاحاً.");
+                return;
+            }
+
+            if (params.searchMode === "1" && params.returnTo) {
+                const barcode = foundProduct.barcode?.trim() || foundProduct.name;
+                if (params.returnTo === "/(tabs)/products") {
+                    router.replace({ pathname: "/(tabs)/products", params: { barcode } });
+                } else if (params.returnTo === "/(tabs)/movements") {
+                    router.replace({ pathname: "/(tabs)/movements", params: { barcode } });
+                } else if (params.returnTo === "/(tabs)/sales") {
+                    router.replace({ pathname: "/(tabs)/sales", params: { barcode } });
+                } else if (params.returnTo === "/dashboard-search") {
+                    router.replace({ pathname: "/(tabs)", params: { barcode } });
+                } else if (params.returnTo === "/print-labels") {
+                    router.replace({
+                        pathname: "/print-labels",
+                        params: { productId: foundProduct.id },
+                    });
+                }
                 return;
             }
 
@@ -575,43 +620,54 @@ export default function ScanScreen() {
     }
     if (!permission) {
         return (
-            <View style={styles.center}>
-                <ActivityIndicator size="large" color={colors.primary} />
-            </View>
+            <SafeAreaView style={styles.safeArea} edges={["top"]}>
+                <ScreenSkeleton variant="list" />
+            </SafeAreaView>
         );
     }
 
     if (!permission.granted) {
         return (
-            <View style={styles.container}>
-                <Pressable
-                    style={styles.backButton}
-                    onPress={() => router.back()}
-                >
-                    <ArrowLeft color={colors.dark} size={22} />
-                </Pressable>
+            <SafeAreaView style={styles.safeArea} edges={["top"]}>
+                <Header
+                    eyebrow="أدوات المستودع"
+                    title="مسح رمز QR"
+                    subtitle=""
+                    icon={<Camera color={colors.primary} size={23} />}
+                    accessory={
+                        <Pressable
+                            style={styles.backButton}
+                            onPress={() => goBackOrReplace("/(tabs)")}
+                            accessibilityRole="button"
+                            accessibilityLabel="العودة للرئيسية"
+                        >
+                            <ArrowLeft color={colors.dark} size={22} />
+                        </Pressable>
+                    }
+                />
+                <View style={styles.container}>
+                    <View style={styles.permissionCard}>
+                        <Camera size={48} color={colors.primary} />
 
-                <View style={styles.permissionCard}>
-                    <Camera size={48} color={colors.primary} />
-
-                    <Text style={styles.title}>
-                        السماح باستخدام الكاميرا
-                    </Text>
-
-                    <Text style={styles.description}>
-                        نحتاج إلى إذن الكاميرا لمسح رمز QR الخاص بالمنتج.
-                    </Text>
-
-                    <Pressable
-                        style={styles.primaryButton}
-                        onPress={requestPermission}
-                    >
-                        <Text style={styles.primaryButtonText}>
-                            السماح بالكاميرا
+                        <Text style={styles.title}>
+                            السماح باستخدام الكاميرا
                         </Text>
-                    </Pressable>
+
+                        <Text style={styles.description}>
+                            نحتاج إلى إذن الكاميرا لمسح رمز QR الخاص بالمنتج.
+                        </Text>
+
+                        <Pressable
+                            style={styles.primaryButton}
+                            onPress={requestPermission}
+                        >
+                            <Text style={styles.primaryButtonText}>
+                                السماح بالكاميرا
+                            </Text>
+                        </Pressable>
+                    </View>
                 </View>
-            </View>
+            </SafeAreaView>
         );
     }
 
@@ -620,27 +676,26 @@ export default function ScanScreen() {
             style={styles.safeArea}
             edges={["top"]}
         >
-            {/* Header */}
-            <View style={[styles.header]}>
-                <Pressable
-                    style={styles.backButton}
-                    onPress={() => router.back()}
-                >
-                    <ArrowLeft color={colors.dark} size={22} />
-                </Pressable>
-
-                <View style={styles.headerText}>
-                    <Text style={styles.title}>
-                        {product ? "المنتج المحدد" : "مسح رمز QR"}
-                    </Text>
-
-                    <Text style={styles.subtitle}>
-                        {product
-                            ? "عرض المنتج وإتمام البيع"
-                            : "امسح رمز QR لعرض المنتج"}
-                    </Text>
-                </View>
-            </View>
+            <Header
+                eyebrow="أدوات المستودع"
+                title={product ? "المنتج المحدد" : "مسح رمز QR"}
+                subtitle={
+                    product
+                        ? "عرض المنتج وإتمام البيع"
+                        : "امسح رمز QR لعرض المنتج"
+                }
+                icon={<ScanLine color={colors.primary} size={23} />}
+                accessory={
+                    <Pressable
+                        style={styles.backButton}
+                        onPress={() => goBackOrReplace("/(tabs)")}
+                        accessibilityRole="button"
+                        accessibilityLabel="العودة للرئيسية"
+                    >
+                        <ArrowLeft color={colors.dark} size={22} />
+                    </Pressable>
+                }
+            />
 
             <ScrollView
                 style={styles.container}
@@ -1186,233 +1241,3 @@ function Detail({ label, value }: { label: string; value: string }) {
 }
 
 
-const styles = StyleSheet.create({
-    safeArea: {
-        flex: 1,
-        backgroundColor: colors.background,
-    },
-    container: {
-        flex: 1,
-        backgroundColor: colors.background,
-    },
-    content: {
-        padding: spacing.screen,
-        paddingBottom: spacing.xxxl,
-    },
-    center: {
-        flex: 1,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: colors.background,
-    },
-
-    header: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: spacing.md,
-        padding: spacing.screen,
-        // borderBottomColor: "#8a8a8a"
-    },
-    headerText: {
-        flex: 1,
-        alignItems: "flex-end",
-    },
-    backButton: {
-        width: 44,
-        height: 44,
-        borderRadius: radius.md,
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: colors.border,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    title: {
-        fontFamily: fonts.heading,
-        fontSize: typography.title,
-        color: colors.dark,
-        textAlign: "right",
-    },
-    subtitle: {
-        fontFamily: fonts.body,
-        fontSize: typography.small,
-        color: colors.muted,
-        textAlign: "right",
-        marginTop: spacing.xs,
-    },
-
-    cameraCard: {
-        padding: spacing.sm,
-        backgroundColor: colors.surface,
-        borderRadius: radius.xl,
-        borderWidth: 1,
-        borderColor: colors.border,
-        marginBottom: spacing.lg,
-    },
-    cameraContainer: {
-        height: 310,
-        borderRadius: radius.md,
-        overflow: "hidden",
-        backgroundColor: colors.dark,
-    },
-    scanOverlay: {
-        ...StyleSheet.absoluteFill,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    scanFrame: {
-        width: 210,
-        height: 210,
-        borderWidth: 2,
-        borderColor: colors.secondary,
-        borderRadius: radius.lg,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    scanHint: {
-        color: colors.white,
-        fontFamily: fonts.body,
-        fontSize: typography.body,
-        marginTop: spacing.lg,
-    },
-    cameraPlaceholder: {
-        flex: 1,
-        alignItems: "center",
-        justifyContent: "center",
-        gap: spacing.md,
-        backgroundColor: colors.surfaceAlt,
-    },
-    permissionCard: {
-        flex: 1,
-        alignItems: "center",
-        justifyContent: "center",
-        padding: spacing.xxxl,
-        gap: spacing.lg,
-    },
-    description: {
-        color: colors.muted,
-        fontFamily: fonts.body,
-        fontSize: typography.body,
-        textAlign: "center",
-        lineHeight: 23,
-    },
-
-    resultCard: {
-        backgroundColor: colors.surface,
-        borderRadius: radius.xl,
-        borderWidth: 1,
-        borderColor: colors.border,
-        padding: spacing.xl,
-        marginBottom: spacing.lg,
-    },
-    resultTitle: {
-        color: colors.primary,
-        fontFamily: fonts.heading,
-        fontSize: typography.subtitle,
-        textAlign: "right",
-        marginBottom: spacing.md,
-    },
-    productName: {
-        color: colors.dark,
-        fontFamily: fonts.heading,
-        fontSize: typography.title,
-        textAlign: "right",
-        marginBottom: spacing.lg,
-    },
-    stockBox: {
-        backgroundColor: colors.tealSoft,
-        borderRadius: radius.lg,
-        padding: spacing.lg,
-        alignItems: "center",
-        marginBottom: spacing.lg,
-    },
-    stockLabel: {
-        color: colors.dark,
-        fontFamily: fonts.body,
-        fontSize: typography.body,
-    },
-    stockValue: {
-        color: colors.primary,
-        fontFamily: fonts.english,
-        fontSize: typography.display,
-        marginTop: spacing.xs,
-    },
-    details: {
-        gap: spacing.md,
-    },
-    detailRow: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
-        borderBottomWidth: 1,
-        borderBottomColor: colors.border,
-        paddingBottom: spacing.md,
-        gap: spacing.md,
-    },
-    detailLabel: {
-        color: colors.muted,
-        fontFamily: fonts.body,
-        fontSize: typography.body,
-    },
-    detailValue: {
-        color: colors.dark,
-        fontFamily: fonts.body,
-        fontSize: typography.body,
-        flexShrink: 1,
-        textAlign: "left",
-    },
-
-    messageCard: {
-        backgroundColor: "#FFF3E8",
-        borderRadius: radius.md,
-        padding: spacing.lg,
-        marginBottom: spacing.lg,
-    },
-    messageText: {
-        color: colors.warning,
-        fontFamily: fonts.body,
-        fontSize: typography.body,
-        textAlign: "center",
-        lineHeight: 22,
-    },
-    primaryButton: {
-        minHeight: layout.buttonHeight,
-        borderRadius: radius.md,
-        backgroundColor: colors.primary,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: spacing.sm,
-        paddingHorizontal: spacing.lg,
-        marginTop: spacing.md
-    },
-    primaryButtonText: {
-        color: colors.white,
-        fontFamily: fonts.heading,
-        fontSize: typography.body,
-    },
-    disabledControl: {
-        opacity: 0.45,
-    },
-    totalBox: {
-        backgroundColor: colors.tealSoft,
-        borderRadius: radius.lg,
-        padding: spacing.md,
-        marginTop: spacing.md,
-        alignItems: "center",
-        borderWidth: 1,
-        borderColor: colors.secondary,
-    },
-    totalLabel: {
-        fontFamily: fonts.body,
-        fontSize: typography.body,
-        color: colors.muted,
-        marginBottom: spacing.xs,
-    },
-    totalValue: {
-        fontFamily: fonts.heading,
-        fontSize: typography.heading,
-        color: colors.primary,
-    },
-
-});

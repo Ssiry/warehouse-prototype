@@ -1,20 +1,23 @@
+import styles from "../src/styles/app-movement-form.styles";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
+import { Alert } from "../src/components/AppAlert";
+import { Header } from "../src/ui";
+import ScreenSkeleton from "../src/components/ScreenSkeleton";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
+import { goBackOrReplace } from "../src/utils/navigation";
 
 import {
   ArrowDownToLine,
@@ -40,10 +43,6 @@ import {
 
 import {
   colors,
-  fonts,
-  spacing,
-  radius,
-  typography,
 } from "../src/theme";
 
 export default function MovementFormScreen() {
@@ -74,7 +73,7 @@ export default function MovementFormScreen() {
     async function loadProduct() {
       if (!productId || Array.isArray(productId)) {
         Alert.alert("خطأ", "لم يتم تحديد المنتج.");
-        router.back();
+        goBackOrReplace("/(tabs)/movements");
         return;
       }
 
@@ -88,7 +87,7 @@ export default function MovementFormScreen() {
             "المنتج غير متاح",
             "هذا المنتج غير موجود أو غير نشط."
           );
-          router.back();
+          goBackOrReplace("/(tabs)/movements");
           return;
         }
 
@@ -192,7 +191,7 @@ export default function MovementFormScreen() {
         note: note.trim(),
       });
 
-      router.back();
+      goBackOrReplace("/(tabs)/movements");
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "";
@@ -225,10 +224,7 @@ export default function MovementFormScreen() {
   if (pageLoading) {
     return (
       <SafeAreaView style={styles.page} edges={["top", "bottom"]}>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={colors.teal} />
-          <Text style={styles.loadingText}>جارٍ تحميل المنتج...</Text>
-        </View>
+        <ScreenSkeleton variant="form" />
       </SafeAreaView>
     );
   }
@@ -251,41 +247,31 @@ export default function MovementFormScreen() {
           }
           showsVerticalScrollIndicator={false}
         >
-          {/* Header */}
-          <View style={styles.topBar}>
-            <Pressable
-              style={({ pressed }) => [
-                styles.closeButton,
-                pressed && styles.pressed,
-                loading && styles.disabledControl,
-              ]}
-              onPress={() => router.back()}
-              disabled={loading}
-            >
-              <X size={19} color={colors.text} />
-            </Pressable>
-
-            <View style={styles.headerText}>
-              <Text style={styles.eyebrow}>إدارة المخزون</Text>
-              <Text style={styles.title}>
-                {isSale ? "بيع المنتج" : "إضافة مخزون"}
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.subtitleRow}>
-            <View
-              style={[
-                styles.statusDot,
-                { backgroundColor: accent },
-              ]}
-            />
-            <Text style={styles.subtitle}>
-              {isSale
+          <Header
+            eyebrow="إدارة المخزون"
+            title={isSale ? "بيع المنتج" : "إضافة مخزون"}
+            subtitle={
+              isSale
                 ? "تسجيل عملية بيع جديدة"
-                : "إضافة كمية إلى المخزون الحالي"}
-            </Text>
-          </View>
+                : "إضافة كمية إلى المخزون الحالي"
+            }
+            icon={<Icon color={accent} size={22} />}
+            accessory={
+              <Pressable
+                style={({ pressed }) => [
+                  styles.closeButton,
+                  pressed && styles.pressed,
+                  loading && styles.disabledControl,
+                ]}
+                onPress={() => goBackOrReplace("/(tabs)/movements")}
+                disabled={loading}
+                accessibilityRole="button"
+                accessibilityLabel="إغلاق"
+              >
+                <X size={19} color={colors.text} />
+              </Pressable>
+            }
+          />
 
           {/* Product card */}
           <View style={styles.productCard}>
@@ -656,450 +642,3 @@ function InfoRow({
 }
 
 
-const styles = StyleSheet.create({
-  page: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  keyboard: {
-    flex: 1,
-  },
-  content: {
-    paddingHorizontal: spacing.screen,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.xxxl,
-  },
-
-  loadingContainer: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.md,
-  },
-  loadingText: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.body,
-  },
-
-  topBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  headerText: {
-    flex: 1,
-    alignItems: "flex-end",
-  },
-  closeButton: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  eyebrow: {
-    color: colors.primary,
-    fontFamily: fonts.body,
-    fontSize: typography.small,
-    textAlign: "right",
-  },
-  title: {
-    color: colors.dark,
-    fontFamily: fonts.heading,
-    fontSize: typography.title,
-    marginTop: spacing.xs,
-    textAlign: "right",
-  },
-  subtitleRow: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    alignItems: "center",
-    gap: spacing.sm,
-    marginTop: spacing.sm,
-    marginBottom: spacing.xl,
-  },
-  statusDot: {
-    width: 7,
-    height: 7,
-    borderRadius: radius.full,
-  },
-  subtitle: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.small,
-    textAlign: "right",
-  },
-
-  productCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.lg,
-    marginBottom: spacing.xxl,
-  },
-  productHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-  },
-  productDetails: {
-    flex: 1,
-    alignItems: "flex-end",
-  },
-  productName: {
-    color: colors.dark,
-    fontFamily: fonts.heading,
-    fontSize: typography.subtitle,
-    textAlign: "right",
-  },
-  productMetaRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    flexWrap: "wrap",
-    justifyContent: "flex-end",
-    gap: spacing.sm,
-    marginTop: spacing.sm,
-  },
-  metaItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.xs,
-  },
-  productMeta: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.caption,
-  },
-  supplierText: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.small,
-    marginTop: spacing.sm,
-    textAlign: "right",
-  },
-  productImage: {
-    width: 64,
-    height: 64,
-    borderRadius: radius.lg,
-    backgroundColor: colors.tealSoft,
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-  productPhoto: {
-    width: "100%",
-    height: "100%",
-    resizeMode: "cover",
-  },
-  cardDivider: {
-    height: 1,
-    backgroundColor: colors.border,
-    marginVertical: spacing.md,
-  },
-  stockRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  stockInfo: {
-    alignItems: "flex-end",
-  },
-  stockLabel: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.small,
-  },
-  stockValue: {
-    color: colors.dark,
-    fontFamily: fonts.english,
-    fontSize: typography.title,
-    marginTop: spacing.xs,
-  },
-  stockUnit: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.caption,
-    marginTop: spacing.xs,
-  },
-  stockIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: radius.md,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: spacing.sm,
-    marginTop: spacing.xs,
-  },
-  sectionTitle: {
-    color: colors.dark,
-    fontFamily: fonts.heading,
-    fontSize: typography.subtitle,
-    textAlign: "right",
-  },
-  sectionHint: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.small,
-  },
-  optionalText: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.small,
-  },
-
-  quantityCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.lg,
-  },
-  quantityControl: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-  },
-  quantityButton: {
-    width: 52,
-    height: 52,
-    borderRadius: radius.md,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  minusButton: {
-    backgroundColor: colors.surfaceAlt,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  quantityInput: {
-    flex: 1,
-    height: 57,
-    color: colors.dark,
-    fontFamily: fonts.english,
-    fontSize: typography.display,
-    textAlign: "center",
-    padding: 0,
-  },
-  quantityUnit: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.small,
-    textAlign: "center",
-    marginTop: spacing.sm,
-  },
-  quickQuantities: {
-    flexDirection: "row",
-    justifyContent: "center",
-    flexWrap: "wrap",
-    gap: spacing.sm,
-    marginTop: spacing.lg,
-  },
-  quickButton: {
-    minWidth: 57,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radius.md,
-    backgroundColor: colors.surfaceAlt,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: "center",
-  },
-  allButton: {
-    backgroundColor: colors.orangeSoft,
-    borderColor: colors.orangeSoft,
-  },
-  quickButtonText: {
-    color: colors.dark,
-    fontFamily: fonts.body,
-    fontSize: typography.small,
-  },
-
-  stockPreview: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: colors.surfaceAlt,
-    borderRadius: radius.lg,
-    padding: spacing.md,
-    marginTop: spacing.md,
-    marginBottom: spacing.xl,
-  },
-  previewItem: {
-    flex: 1,
-    alignItems: "center",
-  },
-  previewLabel: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.small,
-  },
-  previewValue: {
-    color: colors.dark,
-    fontFamily: fonts.english,
-    fontSize: typography.heading,
-    marginTop: spacing.xs,
-  },
-  previewDivider: {
-    width: 1,
-    height: 37,
-    backgroundColor: colors.border,
-  },
-
-  summaryCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.lg,
-    marginBottom: spacing.xxl,
-  },
-  summaryHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-  },
-  summaryIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: radius.md,
-    backgroundColor: colors.orangeSoft,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  summaryHeaderText: {
-    flex: 1,
-    alignItems: "flex-end",
-  },
-  summaryTitle: {
-    color: colors.dark,
-    fontFamily: fonts.heading,
-    fontSize: typography.subtitle,
-    textAlign: "right",
-  },
-  summarySubtitle: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.small,
-    marginTop: spacing.xs,
-    textAlign: "right",
-  },
-  infoRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: spacing.sm,
-  },
-  infoLabel: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.small,
-    textAlign: "right",
-  },
-  infoValue: {
-    color: colors.dark,
-    fontFamily: fonts.english,
-    fontSize: typography.body,
-  },
-  profitBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    backgroundColor: colors.tealSoft,
-    padding: spacing.md,
-    borderRadius: radius.md,
-    marginTop: spacing.sm,
-  },
-  profitIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: radius.sm,
-    backgroundColor: colors.white,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  profitDetails: {
-    flex: 1,
-    alignItems: "flex-end",
-  },
-  profitLabel: {
-    color: colors.teal,
-    fontFamily: fonts.body,
-    fontSize: typography.small,
-  },
-  profitValue: {
-    color: colors.teal,
-    fontFamily: fonts.english,
-    fontSize: typography.heading,
-    marginTop: spacing.xs,
-  },
-  warning: {
-    color: colors.danger,
-    fontFamily: fonts.body,
-    fontSize: typography.small,
-    textAlign: "right",
-    marginTop: spacing.md,
-  },
-
-  noteInput: {
-    minHeight: 90,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.md,
-    color: colors.dark,
-    fontFamily: fonts.body,
-    fontSize: typography.body,
-    textAlign: "right",
-    textAlignVertical: "top",
-    marginBottom: spacing.xl,
-  },
-
-  saveButton: {
-    height: 55,
-    borderRadius: radius.md,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.sm,
-  },
-  saveText: {
-    color: colors.white,
-    fontFamily: fonts.heading,
-    fontSize: typography.subtitle,
-  },
-  buttonPressed: {
-    opacity: 0.8,
-    transform: [{ scale: 0.99 }],
-  },
-  disabled: {
-    opacity: 0.45,
-  },
-  footerHint: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.small,
-    textAlign: "center",
-    marginTop: spacing.md,
-  },
-  pressed: {
-    opacity: 0.7,
-    transform: [{ scale: 0.97 }],
-  },
-  disabledControl: {
-    opacity: 0.4,
-  },
-
-});

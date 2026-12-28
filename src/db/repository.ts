@@ -1,5 +1,6 @@
 
 import type { SQLiteDatabase } from "expo-sqlite";
+import { buildInvoiceNumber } from "../utils/invoiceNumber";
 
 export type Product = {
   id: string;
@@ -10,6 +11,9 @@ export type Product = {
   photo_uri: string | null;
   photos_json: string;
   supplier_name: string;
+  supplier_address: string;
+  supplier_phone: string;
+  supplier_id: string | null;
   purchase_price: number;
   selling_price: number;
   unit: string;
@@ -43,6 +47,107 @@ export type Category = {
   created_at: string;
 };
 
+export type Supplier = {
+  id: string;
+  name: string;
+  address: string;
+  phone: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export async function listSuppliers(
+  db: SQLiteDatabase,
+  query = ""
+): Promise<Supplier[]> {
+  const q = `%${query.trim()}%`;
+  return db.getAllAsync<Supplier>(
+    `SELECT * FROM suppliers
+     WHERE ? = '%%'
+        OR name LIKE ?
+        OR address LIKE ?
+        OR phone LIKE ?
+     ORDER BY name COLLATE NOCASE`,
+    q, q, q, q
+  );
+}
+
+export async function createSupplier(
+  db: SQLiteDatabase,
+  input: { name: string; address: string; phone: string }
+): Promise<Supplier> {
+  const name = input.name.trim();
+  const address = input.address.trim();
+  const phone = input.phone.trim();
+  if (!name) throw new Error("اسم المورد مطلوب.");
+
+  const existing = await db.getFirstAsync<Supplier>(
+    "SELECT * FROM suppliers WHERE name = ? COLLATE NOCASE",
+    name
+  );
+  if (existing) throw new Error("هذا المورد موجود بالفعل.");
+
+  const timestamp = now();
+  const supplier: Supplier = {
+    id: uid(),
+    name,
+    address,
+    phone,
+    created_at: timestamp,
+    updated_at: timestamp,
+  };
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      "INSERT INTO suppliers (id,name,address,phone,created_at,updated_at) VALUES (?,?,?,?,?,?)",
+      supplier.id, supplier.name, supplier.address, supplier.phone,
+      supplier.created_at, supplier.updated_at
+    );
+    await enqueue(db, "supplier", supplier.id, "create", supplier);
+  });
+  return supplier;
+}
+
+export async function deleteSupplier(
+  db: SQLiteDatabase,
+  supplierId: string
+): Promise<void> {
+  await db.withTransactionAsync(async () => {
+    const supplier = await db.getFirstAsync<Supplier>(
+      "SELECT * FROM suppliers WHERE id = ?",
+      supplierId
+    );
+    if (!supplier) throw new Error("المورد غير موجود.");
+
+    const linkedProducts = await db.getAllAsync<{ id: string }>(
+      "SELECT id FROM products WHERE supplier_id = ?",
+      supplierId
+    );
+
+    await db.runAsync(
+      `UPDATE products
+       SET supplier_id = NULL,
+           supplier_name = '',
+           supplier_address = '',
+           supplier_phone = '',
+           updated_at = ?
+       WHERE supplier_id = ?`,
+      now(),
+      supplierId
+    );
+    for (const product of linkedProducts) {
+      const payload = await db.getFirstAsync<Record<string, unknown>>(
+        "SELECT * FROM products WHERE id = ?",
+        product.id
+      );
+      if (payload) {
+        await enqueue(db, "product", product.id, "update", payload);
+      }
+    }
+    await db.runAsync("DELETE FROM suppliers WHERE id = ?", supplierId);
+    await enqueue(db, "supplier", supplierId, "delete", { id: supplierId });
+  });
+}
+
 export type MovementWithProduct = {
   id: string;
   product_id: string;
@@ -54,6 +159,8 @@ export type MovementWithProduct = {
   created_at: string;
   sync_status: string;
   product_name: string;
+  product_barcode?: string | null;
+  product_sku?: string | null;
   adjustment_direction: number;
 };
 
@@ -62,6 +169,12 @@ export type DashboardData = {
   totalUnits: number;
   lowStock: number;
   movementsToday: number;
+  inventoryCost: number;
+  potentialRevenue: number;
+  todaySalesRevenue: number;
+  todayCostOfSales: number;
+  todayGrossProfit: number;
+  todayUnpricedSales: number;
   recent: MovementWithProduct[];
 };
 
@@ -222,6 +335,9 @@ export async function saveProduct(
     photo_uri?: string | null;
     photos?: string[];
     supplier_name?: string;
+    supplier_address?: string;
+    supplier_phone?: string;
+    supplier_id?: string | null;
     purchase_price?: number;
     selling_price?: number;
     initial_quantity?: number;
@@ -286,6 +402,20 @@ export async function saveProduct(
     throw new Error("This barcode is already assigned to another product.");
   }
 
+  let supplierName = input.supplier_name?.trim() ?? "";
+  let supplierAddress = input.supplier_address?.trim() ?? "";
+  let supplierPhone = input.supplier_phone?.trim() ?? "";
+  if (input.supplier_id) {
+    const supplier = await db.getFirstAsync<Supplier>(
+      "SELECT * FROM suppliers WHERE id = ?",
+      input.supplier_id
+    );
+    if (!supplier) throw new Error("المورد المحدد غير موجود.");
+    supplierName = supplier.name;
+    supplierAddress = supplier.address;
+    supplierPhone = supplier.phone;
+  }
+
   let photos: string[];
 
   if (input.photos !== undefined) {
@@ -308,7 +438,10 @@ export async function saveProduct(
     ...input,
     id,
     barcode,
-    supplier_name: input.supplier_name?.trim() ?? "",
+    supplier_name: supplierName,
+    supplier_address: supplierAddress,
+    supplier_phone: supplierPhone,
+    supplier_id: input.supplier_id ?? null,
     purchase_price: purchasePrice,
     selling_price: sellingPrice,
     photo_uri: primaryPhoto,
@@ -324,6 +457,8 @@ export async function saveProduct(
           name=?, sku=?, barcode=?, category=?,
           photo_uri=?, photos_json=?,
           supplier_name=?, purchase_price=?, selling_price=?,
+          supplier_address=?, supplier_phone=?,
+          supplier_id=?,
           unit=?, minimum_stock=?, updated_at=?
          WHERE id=?`,
         input.name.trim(),
@@ -335,6 +470,9 @@ export async function saveProduct(
         productPayload.supplier_name,
         purchasePrice,
         sellingPrice,
+        productPayload.supplier_address,
+        productPayload.supplier_phone,
+        productPayload.supplier_id,
         input.unit?.trim() || "pcs",
         input.minimum_stock,
         timestamp,
@@ -347,9 +485,11 @@ export async function saveProduct(
         `INSERT INTO products (
           id, name, sku, barcode, category,
           photo_uri, photos_json,
-          supplier_name, purchase_price, selling_price,
+          supplier_name, supplier_address, supplier_phone,
+          supplier_id,
+          purchase_price, selling_price,
           unit, minimum_stock, is_active, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
         id,
         input.name.trim(),
         input.sku.trim() || null,
@@ -358,6 +498,9 @@ export async function saveProduct(
         primaryPhoto,
         photosJson,
         productPayload.supplier_name,
+        productPayload.supplier_address,
+        productPayload.supplier_phone,
+        productPayload.supplier_id,
         purchasePrice,
         sellingPrice,
         input.unit?.trim() || "pcs",
@@ -607,6 +750,8 @@ export async function createSale(
   db: SQLiteDatabase,
   input: {
     customer_name: string;
+    customer_address?: string;
+    customer_phone?: string;
     discount: number;
     items: SaleItemInput[];
     note?: string;
@@ -621,9 +766,25 @@ export async function createSale(
   }
 
   const saleId = uid();
-  const invoiceNumber = `INV-${Date.now()}`;
+  let invoiceNumber = "";
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const candidate = buildInvoiceNumber(new Date(), uid());
+    const existing = await db.getFirstAsync<{ id: string }>(
+      "SELECT id FROM sales WHERE invoice_number = ?",
+      candidate
+    );
+    if (!existing) {
+      invoiceNumber = candidate;
+      break;
+    }
+  }
+  if (!invoiceNumber) {
+    throw new Error("تعذر إنشاء رقم فاتورة فريد. حاول مرة أخرى.");
+  }
   const timestamp = now();
   const customerName = input.customer_name.trim() || "عميل نقدي";
+  const customerAddress = input.customer_address?.trim() ?? "";
+  const customerPhone = input.customer_phone?.trim() ?? "";
 
   let subtotal = 0;
   let total = 0;
@@ -701,6 +862,8 @@ export async function createSale(
       id: saleId,
       invoice_number: invoiceNumber,
       customer_name: customerName,
+      customer_address: customerAddress,
+      customer_phone: customerPhone,
       subtotal,
       discount: input.discount,
       total,
@@ -711,11 +874,14 @@ export async function createSale(
     await db.runAsync(
       `INSERT INTO sales (
         id, invoice_number, customer_name,
+        customer_address, customer_phone,
         subtotal, discount, total, note, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       saleId,
       invoiceNumber,
       customerName,
+      customerAddress,
+      customerPhone,
       subtotal,
       input.discount,
       total,
@@ -805,6 +971,8 @@ export async function createSale(
     id: saleId,
     invoice_number: invoiceNumber,
     customer_name: customerName,
+    customer_address: customerAddress,
+    customer_phone: customerPhone,
     created_at: timestamp,
     note: input.note?.trim() || "",
     subtotal,
@@ -820,7 +988,8 @@ export async function listMovements(
   limit = 100
 ): Promise<MovementWithProduct[]> {
   return db.getAllAsync<MovementWithProduct>(
-    `SELECT m.*, p.name AS product_name
+    `SELECT m.*, p.name AS product_name,
+            p.barcode AS product_barcode, p.sku AS product_sku
      FROM stock_movements m
      JOIN products p ON p.id = m.product_id
      ORDER BY m.created_at DESC LIMIT ?`,
@@ -839,8 +1008,11 @@ export async function getDashboard(
     product_id: string;
     stock: number;
     minimum_stock: number;
+    purchase_price: number;
+    selling_price: number;
   }>(
     `SELECT p.id AS product_id, p.minimum_stock,
+      p.purchase_price, p.selling_price,
       COALESCE(SUM(
         CASE
           WHEN m.type='IN' THEN m.quantity
@@ -857,11 +1029,59 @@ export async function getDashboard(
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
+  const tomorrow = new Date(today);
+  tomorrow.setDate(tomorrow.getDate() + 1);
 
-  const todayCount = await db.getFirstAsync<{ count: number }>(
-    "SELECT COUNT(*) AS count FROM stock_movements WHERE created_at >= ?",
-    today.toISOString()
+  const todaySummary = await db.getFirstAsync<{
+    transactions: number;
+    salesRevenue: number;
+    costOfSales: number;
+    unpricedSales: number;
+  }>(
+    `SELECT
+      COUNT(*) AS transactions,
+      COALESCE(SUM(
+        CASE
+          WHEN type = 'OUT'
+            AND purchase_price IS NOT NULL
+            AND selling_price IS NOT NULL
+          THEN quantity * selling_price
+          ELSE 0
+        END
+      ), 0) AS salesRevenue,
+      COALESCE(SUM(
+        CASE
+          WHEN type = 'OUT'
+            AND purchase_price IS NOT NULL
+            AND selling_price IS NOT NULL
+          THEN quantity * purchase_price
+          ELSE 0
+        END
+      ), 0) AS costOfSales,
+      COALESCE(SUM(
+        CASE
+          WHEN type = 'OUT'
+            AND (purchase_price IS NULL OR selling_price IS NULL)
+          THEN quantity
+          ELSE 0
+        END
+      ), 0) AS unpricedSales
+     FROM stock_movements
+     WHERE created_at >= ? AND created_at < ?`,
+    today.toISOString(),
+    tomorrow.toISOString()
   );
+
+  const inventoryCost = stockRows.reduce(
+    (sum, row) => sum + row.stock * row.purchase_price,
+    0
+  );
+  const potentialRevenue = stockRows.reduce(
+    (sum, row) => sum + row.stock * row.selling_price,
+    0
+  );
+  const todaySalesRevenue = todaySummary?.salesRevenue ?? 0;
+  const todayCostOfSales = todaySummary?.costOfSales ?? 0;
 
   return {
     products: productRow?.count ?? 0,
@@ -869,7 +1089,13 @@ export async function getDashboard(
     lowStock: stockRows.filter(
       row => row.stock <= row.minimum_stock
     ).length,
-    movementsToday: todayCount?.count ?? 0,
+    movementsToday: todaySummary?.transactions ?? 0,
+    inventoryCost,
+    potentialRevenue,
+    todaySalesRevenue,
+    todayCostOfSales,
+    todayGrossProfit: todaySalesRevenue - todayCostOfSales,
+    todayUnpricedSales: todaySummary?.unpricedSales ?? 0,
     recent: await listMovements(db, 5),
   };
 }
@@ -998,13 +1224,18 @@ export async function setSalePdfDriveId(
       id: string;
       invoice_number: string;
       customer_name: string;
+      customer_address: string;
+      customer_phone: string;
       subtotal: number;
       discount: number;
       total: number;
       note: string | null;
       created_at: string;
     }>(
-      `SELECT id, invoice_number, customer_name, subtotal, discount,
+      `SELECT id, invoice_number, customer_name,
+              COALESCE(customer_address, '') AS customer_address,
+              COALESCE(customer_phone, '') AS customer_phone,
+              subtotal, discount,
               total, note, created_at
        FROM sales WHERE id = ?`,
       saleId
@@ -1029,6 +1260,8 @@ export type SaleSummary = {
   id: string;
   invoice_number: string;
   customer_name: string;
+  customer_address: string;
+  customer_phone: string;
   subtotal: number;
   discount: number;
   total: number;
@@ -1042,6 +1275,8 @@ export type SaleInvoiceRecord = {
   id: string;
   invoice_number: string;
   customer_name: string;
+  customer_address: string;
+  customer_phone: string;
   created_at: string;
   note: string;
   subtotal: number;
@@ -1078,11 +1313,17 @@ export async function listSales(
        ? = '%%'
        OR s.invoice_number LIKE ?
        OR s.customer_name LIKE ?
+       OR s.customer_phone LIKE ?
+       OR EXISTS (
+         SELECT 1 FROM sale_items si_search
+         WHERE si_search.sale_id = s.id
+           AND (si_search.barcode LIKE ? OR si_search.product_name LIKE ?)
+       )
      )
      GROUP BY s.id
      ORDER BY s.created_at DESC
      LIMIT ?`,
-    q, q, q, limit
+    q, q, q, q, q, q, limit
   );
 }
 
@@ -1092,7 +1333,10 @@ export async function getSale(
 ): Promise<SaleInvoiceRecord | null> {
   const sale = await db.getFirstAsync<Omit<SaleInvoiceRecord, "items">>(
     `SELECT
-       id, invoice_number, customer_name, created_at,
+       id, invoice_number, customer_name,
+       COALESCE(customer_address, '') AS customer_address,
+       COALESCE(customer_phone, '') AS customer_phone,
+       created_at,
        COALESCE(note, '') AS note,
        subtotal, discount, total
      FROM sales
@@ -1114,4 +1358,15 @@ export async function getSale(
   );
 
   return { ...sale, items };
+}
+
+export async function findSaleByInvoiceIdentifier(
+  db: SQLiteDatabase,
+  identifier: string
+): Promise<{ id: string; invoice_number: string } | null> {
+  return db.getFirstAsync<{ id: string; invoice_number: string }>(
+    "SELECT id, invoice_number FROM sales WHERE id = ? OR invoice_number = ? LIMIT 1",
+    identifier,
+    identifier
+  );
 }

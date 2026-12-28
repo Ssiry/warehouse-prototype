@@ -1,0 +1,336 @@
+import { StyleSheet } from "react-native";
+import { colors, fonts, layout, radius, spacing, typography } from "../theme";
+
+export default StyleSheet.create({
+  page: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  top: {
+    paddingHorizontal: spacing.screen,
+    paddingTop: 58,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  headerContent: {
+    flex: 1,
+  },
+  addButton: {
+    backgroundColor: colors.primary,
+    width: 46,
+    height: 46,
+    borderRadius: radius.md,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: spacing.md,
+    marginLeft: spacing.sm,
+  },
+  list: {
+    paddingHorizontal: spacing.screen,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.xxxl,
+    flexGrow: 1,
+  },
+
+  summaryCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+    marginBottom: spacing.lg,
+  },
+  summaryHeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: spacing.md,
+  },
+  summaryIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.md,
+    backgroundColor: colors.tealSoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  summaryTitle: {
+    color: colors.dark,
+    fontFamily: fonts.heading,
+    fontSize: typography.subtitle,
+  },
+  summaryStats: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: spacing.xl,
+  },
+  totalStat: {
+    flex: 1.3,
+    alignItems: "flex-end",
+  },
+  totalNumber: {
+    color: colors.dark,
+    fontFamily: fonts.english,
+    fontSize: typography.title,
+  },
+  totalLabel: {
+    color: colors.muted,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
+    marginTop: spacing.xs,
+  },
+  summaryDivider: {
+    width: 1,
+    height: 40,
+    backgroundColor: colors.border,
+    marginHorizontal: spacing.md,
+  },
+  smallStat: {
+    flex: 1,
+    alignItems: "center",
+  },
+  statNumber: {
+    color: colors.dark,
+    fontFamily: fonts.english,
+    fontSize: typography.heading,
+  },
+  statLabel: {
+    color: colors.muted,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
+    marginTop: spacing.xs,
+  },
+
+  searchContainer: {
+    minHeight: layout.inputHeight,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: spacing.md,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    marginBottom: spacing.xl,
+  },
+  searchInput: {
+    flex: 1,
+    color: colors.text,
+    fontFamily: fonts.body,
+    fontSize: typography.body,
+    paddingVertical: spacing.md,
+    textAlign: "right",
+  },
+
+  filterHeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: spacing.md,
+  },
+  filterTitleContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  filterTitle: {
+    color: colors.dark,
+    fontFamily: fonts.heading,
+    fontSize: typography.body,
+  },
+  resultsCount: {
+    color: colors.muted,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
+  },
+  filters: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    paddingBottom: spacing.xl,
+  },
+  filterButton: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  activeFilterButton: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  filterText: {
+    color: colors.muted,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
+  },
+  activeFilterText: {
+    color: colors.white,
+    fontFamily: fonts.heading,
+  },
+
+  sectionHeading: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  sectionTitle: {
+    color: colors.dark,
+    fontFamily: fonts.heading,
+    fontSize: typography.subtitle,
+  },
+
+  movementCard: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+    marginBottom: spacing.md,
+  },
+  cardTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  movementInfo: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+  },
+  movementIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.md,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  movementDetails: {
+    flex: 1,
+    alignItems: "flex-end",
+  },
+  productName: {
+    color: colors.dark,
+    fontFamily: fonts.heading,
+    fontSize: typography.body,
+    textAlign: "right",
+    width: "100%",
+  },
+  movementType: {
+    fontFamily: fonts.body,
+    fontSize: typography.small,
+    marginTop: spacing.xs,
+    textAlign: "right",
+  },
+  quantityContainer: {
+    minWidth: 65,
+    alignItems: "flex-end",
+    marginLeft: spacing.md,
+  },
+  quantity: {
+    fontFamily: fonts.english,
+    fontSize: typography.heading,
+  },
+  quantityLabel: {
+    color: colors.muted,
+    fontFamily: fonts.body,
+    fontSize: typography.caption,
+    marginTop: spacing.xs,
+  },
+  cardDivider: {
+    height: 1,
+    backgroundColor: colors.border,
+    marginVertical: spacing.md,
+  },
+  cardBottom: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  dateContainer: {
+    alignItems: "flex-start",
+  },
+  dateText: {
+    color: colors.dark,
+    fontFamily: fonts.english,
+    fontSize: typography.caption,
+  },
+  timeText: {
+    color: colors.muted,
+    fontFamily: fonts.english,
+    fontSize: typography.caption,
+    marginTop: spacing.xs,
+  },
+  movementSubtitle: {
+    color: colors.muted,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
+    textAlign: "right",
+  },
+  noteContainer: {
+    backgroundColor: colors.surfaceAlt,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    marginTop: spacing.md,
+    alignItems: "flex-end",
+  },
+  noteLabel: {
+    color: colors.muted,
+    fontFamily: fonts.body,
+    fontSize: typography.caption,
+    marginBottom: spacing.xs,
+  },
+  noteText: {
+    color: colors.text,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
+    textAlign: "right",
+    lineHeight: 21,
+  },
+
+  emptyContainer: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: spacing.xxl,
+    paddingVertical: 48,
+    gap: spacing.md,
+  },
+  emptyIcon: {
+    width: 68,
+    height: 68,
+    borderRadius: radius.xl,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: spacing.xs,
+  },
+  emptyTitle: {
+    color: colors.dark,
+    fontFamily: fonts.heading,
+    fontSize: typography.subtitle,
+  },
+  emptyText: {
+    color: colors.muted,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
+    textAlign: "center",
+    lineHeight: 21,
+  },
+  resetButton: {
+    backgroundColor: colors.tealSoft,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderRadius: radius.md,
+    marginTop: spacing.sm,
+  },
+  resetButtonText: {
+    color: colors.primary,
+    fontFamily: fonts.heading,
+    fontSize: typography.small,
+  },
+});

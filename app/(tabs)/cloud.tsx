@@ -1,8 +1,11 @@
+import styles from "../../src/styles/app-tabs-cloud.styles";
 import { useEffect, useState } from "react";
 import {
-  ActivityIndicator, Alert, Linking, Pressable, ScrollView,
+  ActivityIndicator, Linking, Pressable, ScrollView,
   StyleSheet, Text, View,
 } from "react-native";
+import { Alert } from "../../src/components/AppAlert";
+import { Header } from "../../src/ui";
 import Constants from "expo-constants";
 import * as WebBrowser from "expo-web-browser";
 import { useIdTokenAuthRequest } from "expo-auth-session/providers/google";
@@ -70,13 +73,12 @@ export default function CloudSyncScreen() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <View style={styles.hero}>
-        <View style={styles.heroIcon}><Cloud size={30} color={colors.primary} /></View>
-        <Text style={styles.title}>المزامنة السحابية</Text>
-        <Text style={styles.subtitle}>
-          جميع أجهزة المخزن تستخدم حساب Google واحدًا وتتبادل بيانات المنتجات والفواتير وحركات المخزون.
-        </Text>
-      </View>
+      <Header
+        eyebrow="إدارة التطبيق"
+        title="المزامنة السحابية"
+        subtitle="تبادل بيانات الموردين والمنتجات والفواتير بين أجهزة المخزن."
+        icon={<Cloud size={25} color={colors.primary} />}
+      />
 
       <View style={styles.card}>
         <View style={styles.row}>
@@ -139,7 +141,7 @@ export default function CloudSyncScreen() {
           <Text style={styles.cardTitle}>ملف Google Sheets</Text>
         </View>
         <Text style={styles.body}>
-          سيُنشأ ملف المخزن تلقائيًا في حساب Google المشترك عند أول مزامنة.
+          سيُنشأ ملف المخزن تلقائيًا في حساب Google المشترك عند أول مزامنة، ويتضمن ورقة مستقلة للموردين.
         </Text>
         {!!spreadsheetUrl && (
           <Pressable onPress={() => Linking.openURL(spreadsheetUrl)} style={styles.linkButton}>
@@ -160,32 +162,3 @@ export default function CloudSyncScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 18, paddingBottom: 36, gap: 14 },
-  hero: { alignItems: "center", paddingVertical: 18, gap: 8 },
-  heroIcon: { width: 64, height: 64, borderRadius: 22, backgroundColor: colors.orangeSoft, alignItems: "center", justifyContent: "center" },
-  title: { fontFamily: fonts.heading, color: colors.dark, fontSize: 25 },
-  subtitle: { fontFamily: fonts.body, color: colors.muted, fontSize: 14, lineHeight: 22, textAlign: "center" },
-  card: { backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 16, gap: 12 },
-  row: { flexDirection: "row", alignItems: "center", gap: 9 },
-  cardTitle: { fontFamily: fonts.heading, color: colors.dark, fontSize: 18 },
-  body: { fontFamily: fonts.body, color: colors.muted, fontSize: 13, lineHeight: 21 },
-  status: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
-  dot: { width: 9, height: 9, borderRadius: 9 },
-  statusText: { color: colors.dark, fontFamily: fonts.body, fontSize: 13 },
-  primaryButton: { minHeight: 48, borderRadius: 12, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 9, paddingHorizontal: 14 },
-  primaryButtonText: { color: "#FFFFFF", fontFamily: fonts.heading, fontSize: 15 },
-  secondaryButton: { minHeight: 40, borderRadius: 10, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
-  secondaryText: { color: colors.muted, fontFamily: fonts.body, fontSize: 13 },
-  pressed: { opacity: 0.82 },
-  disabled: { opacity: 0.45 },
-  message: { color: colors.muted, fontFamily: fonts.body, fontSize: 12, lineHeight: 19 },
-  successText: { color: colors.success, fontFamily: fonts.body, fontSize: 13 },
-  errorText: { color: colors.danger, fontFamily: fonts.body, fontSize: 12, lineHeight: 19 },
-  linkButton: { paddingVertical: 8 },
-  linkText: { color: colors.primary, fontFamily: fonts.heading, fontSize: 14 },
-  warningBox: { backgroundColor: colors.warning + "14", borderRadius: 14, padding: 14, gap: 6 },
-  warningTitle: { color: colors.dark, fontFamily: fonts.heading, fontSize: 15 },
-  warningText: { color: colors.muted, fontFamily: fonts.body, fontSize: 12, lineHeight: 20 },
-});

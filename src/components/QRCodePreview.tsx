@@ -1,4 +1,4 @@
-
+import styles from "../styles/src-components-QRCodePreview.styles";
 import React from "react";
 import { View, StyleSheet } from "react-native";
 import QRCode from "react-native-qrcode-svg";
@@ -27,13 +27,4 @@ export default function QRCodePreview({
     );
 }
 
-const styles = StyleSheet.create({
-    container: {
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 12,
-        backgroundColor: "#FFFFFF",
-        borderRadius: 12,
-    },
-});
 

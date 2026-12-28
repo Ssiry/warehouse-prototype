@@ -1,7 +1,6 @@
-
+import styles from "../src/styles/app-print-labels.styles";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-    Alert,
     FlatList,
     KeyboardAvoidingView,
     Platform,
@@ -12,18 +11,22 @@ import {
     View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, router, useLocalSearchParams } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import QRCode from "react-native-qrcode-svg";
 import * as Print from "expo-print";
-// import * as Sharing from "expo-sharing";
-import { Printer, Search, Check, Package } from "lucide-react-native";
+import * as Sharing from "expo-sharing";
+import * as FileSystem from "expo-file-system/legacy";
+import { Printer, Search, Check, Package, ScanLine, Minus, Plus, X } from "lucide-react-native";
 import {
     Product,
     listProducts,
     getStockByProduct,
 } from "../src/db/repository";
 import { colors } from "../src/theme";
+import { Alert } from "../src/components/AppAlert";
+import { Header } from "../src/ui";
+import ScreenSkeleton from "../src/components/ScreenSkeleton";
 
 type ProductWithStock = Product & { stock: number };
 
@@ -38,6 +41,15 @@ function escapeHtml(value: string) {
         .replace(/'/g, "&#039;");
 }
 
+function safeFilenamePart(value: string) {
+    return value
+        .trim()
+        .replace(/[\\/:*?"<>|\u0000-\u001f]/g, "-")
+        .replace(/\s+/g, "-")
+        .replace(/-+/g, "-")
+        .replace(/^[.-]+|[.-]+$/g, "")
+        .slice(0, 80) || "product";
+}
 
 function createPrintHtml(
     product: ProductWithStock,
@@ -45,6 +57,7 @@ function createPrintHtml(
     qrData: string
 ) {
     const salePrice = Number(product.selling_price || 0).toFixed(2);
+    const pdfName = `${safeFilenamePart(product.name)}-${safeFilenamePart(product.sku || "no-sku")}-lable.pdf`;
 
     const labels = Array.from({ length: count }, () => `
       <div class="label">
@@ -71,6 +84,7 @@ function createPrintHtml(
       <html>
       <head>
         <meta charset="UTF-8" />
+        <title>${escapeHtml(pdfName)}</title>
         <style>
    
 @page {
@@ -164,6 +178,7 @@ break-after: page;
 
 export default function PrintLabelsScreen() {
     const db = useSQLiteContext();
+    const params = useLocalSearchParams<{ productId?: string; barcode?: string }>();
     const qrRef = useRef<any>(null);
 
     const [products, setProducts] = useState<ProductWithStock[]>([]);
@@ -172,25 +187,54 @@ export default function PrintLabelsScreen() {
     const [quantity, setQuantity] = useState("0");
     const [qrData, setQrData] = useState("");
     const [loading, setLoading] = useState(false);
+    const [productsLoading, setProductsLoading] = useState(true);
+    const hasLoadedProducts = useRef(false);
 
     const load = useCallback(async () => {
-        const result = await listProducts(db, query);
+        if (!hasLoadedProducts.current) setProductsLoading(true);
+        try {
+            const result = await listProducts(db, query);
 
-        const withStock = await Promise.all(
-            result.map(async product => ({
-                ...product,
-                stock: await getStockByProduct(db, product.id),
-            }))
-        );
+            const withStock = await Promise.all(
+                result.map(async product => ({
+                    ...product,
+                    stock: await getStockByProduct(db, product.id),
+                }))
+            );
 
-        setProducts(withStock);
+            setProducts(withStock);
+            hasLoadedProducts.current = true;
+        } catch (error) {
+            console.error("Could not load products for labels:", error);
+            Alert.alert("خطأ", "تعذر تحميل المنتجات.");
+        } finally {
+            setProductsLoading(false);
+        }
     }, [db, query]);
+
+    const chooseProduct = useCallback((product: ProductWithStock) => {
+        setSelected(product);
+        setQuantity("1");
+    }, []);
 
     useFocusEffect(
         useCallback(() => {
             load();
         }, [load])
     );
+
+    useEffect(() => {
+        if (typeof params.barcode === "string" && params.barcode.trim()) {
+            setQuery(params.barcode.trim());
+        }
+    }, [params.barcode]);
+
+    useEffect(() => {
+        if (!selected && typeof params.productId === "string") {
+            const match = products.find(product => product.id === params.productId);
+            if (match) chooseProduct(match);
+        }
+    }, [products, params.productId, selected, chooseProduct]);
 
     useEffect(() => {
         setQrData("");
@@ -201,11 +245,6 @@ export default function PrintLabelsScreen() {
             });
         }
     }, [selected]);
-
-    const chooseProduct = (product: ProductWithStock) => {
-        setSelected(product);
-        setQuantity(String(Math.max(0, product.stock)));
-    };
 
     const printLabels = async () => {
         const count = Number(quantity);
@@ -235,26 +274,38 @@ export default function PrintLabelsScreen() {
 
             const html = createPrintHtml(selected, count, qrData);
 
-            await Print.printAsync({
+            if (Platform.OS === "web") {
+                await Print.printAsync({ html });
+                return;
+            }
+
+            const result = await Print.printToFileAsync({
                 html,
                 width: 595,
                 height: 842,
             });
+            if (!FileSystem.documentDirectory) {
+                throw new Error("مجلد المستندات غير متاح لحفظ ملف PDF.");
+            }
+            const directory = `${FileSystem.documentDirectory}flash-light-labels/`;
+            await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
 
-            // const canShare = await Sharing.isAvailableAsync();
+            const filename = `${safeFilenamePart(selected.name)}-${safeFilenamePart(selected.sku || "no-sku")}-lable.pdf`;
+            const fileUri = `${directory}${filename}`;
+            if ((await FileSystem.getInfoAsync(fileUri)).exists) {
+                await FileSystem.deleteAsync(fileUri, { idempotent: true });
+            }
+            await FileSystem.copyAsync({ from: result.uri, to: fileUri });
 
-            // if (canShare) {
-            //     await Sharing.shareAsync(result.uri, {
-            //         mimeType: "application/pdf",
-            //         UTI: "com.adobe.pdf",
-            //         dialogTitle: "طباعة ملصقات المنتج",
-            //     });
-            // } else {
-            //     Alert.alert(
-            //         "تم إنشاء PDF",
-            //         `تم إنشاء ملف PDF بنجاح: ${result.uri}`
-            //     );
-            // }
+            if (await Sharing.isAvailableAsync()) {
+                await Sharing.shareAsync(fileUri, {
+                    mimeType: "application/pdf",
+                    UTI: "com.adobe.pdf",
+                    dialogTitle: filename,
+                });
+            } else {
+                Alert.alert("تم إنشاء PDF", `تم حفظ الملف باسم ${filename}`);
+            }
         } catch (error) {
             Alert.alert(
                 "خطأ",
@@ -267,19 +318,26 @@ export default function PrintLabelsScreen() {
         }
     };
 
+    if (productsLoading) {
+        return (
+            <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
+                <ScreenSkeleton variant="list" />
+            </SafeAreaView>
+        );
+    }
+
     return (
         <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
             <KeyboardAvoidingView
                 style={styles.container}
-                behavior={Platform.OS === "ios" ? "padding" : undefined}
+                behavior={Platform.OS === "ios" ? "padding" : "height"}
             >
-                <View style={styles.header}>
-                    <Text style={styles.eyebrow}>إدارة الملصقات</Text>
-                    <Text style={styles.title}>طباعة QR</Text>
-                    <Text style={styles.subtitle}>
-                        اختر منتجاً وحدد عدد الملصقات المطلوبة
-                    </Text>
-                </View>
+                <Header
+                    eyebrow="إدارة الملصقات"
+                    title="طباعة الملصقات"
+                    subtitle="اختر منتجاً وحدد عدد الملصقات المطلوبة"
+                    icon={<Printer size={23} color={colors.primary} />}
+                />
 
                 <View style={styles.search}>
                     <Search size={18} color={colors.muted} />
@@ -291,6 +349,22 @@ export default function PrintLabelsScreen() {
                         style={styles.searchInput}
                         textAlign="right"
                     />
+                    <Pressable
+                        onPress={() => router.push({
+                            pathname: "/(tabs)/scan",
+                            params: { returnTo: "/print-labels", searchMode: "1" },
+                        })}
+                        accessibilityRole="button"
+                        accessibilityLabel="البحث بمسح QR أو باركود"
+                        hitSlop={8}
+                    >
+                        <ScanLine size={20} color={colors.primary} />
+                    </Pressable>
+                    {!!query && (
+                        <Pressable onPress={() => setQuery("")} hitSlop={8}>
+                            <X size={18} color={colors.muted} />
+                        </Pressable>
+                    )}
                 </View>
 
                 <FlatList
@@ -335,35 +409,72 @@ export default function PrintLabelsScreen() {
                 {selected && (
                     <View style={styles.bottomPanel}>
                         <Text style={styles.sectionTitle}>المنتج المحدد</Text>
-                        <Text style={styles.selectedName}>{selected.name}</Text>
+                        <View style={styles.labelPreview}>
+                            <View style={styles.previewDetails}>
+                                <Text style={styles.previewBrand}>FLASH LIGHT</Text>
+                                <Text style={styles.previewName} numberOfLines={2}>
+                                    {selected.name}
+                                </Text>
+                                <Text style={styles.previewMeta}>
+                                    {selected.sku || "بدون SKU"}
+                                </Text>
+                                <Text style={styles.previewPrice}>
+                                    {Number(selected.selling_price || 0).toFixed(2)} ج.م
+                                </Text>
+                            </View>
+                            <View style={styles.qrPreview}>
+                                <QRCode
+                                    value={`warehouse://product/${selected.id}`}
+                                    size={72}
+                                    getRef={(ref: any) => {
+                                        qrRef.current = ref;
+                                    }}
+                                />
+                                <Text style={styles.qrCaption}>رمز المنتج</Text>
+                            </View>
+                        </View>
 
-                        <Text style={styles.inputLabel}>عدد الملصقات</Text>
-                        <TextInput
-                            value={quantity}
-                            onChangeText={value =>
-                                setQuantity(value.replace(/[^0-9]/g, ""))
-                            }
-                            keyboardType="number-pad"
-                            style={styles.quantityInput}
-                            textAlign="center"
-                        />
+                        <View style={styles.quantityHeader}>
+                            <Text style={styles.inputLabel}>عدد الملصقات</Text>
+                            <Text style={styles.stockHint}>المتاح: {selected.stock}</Text>
+                        </View>
+                        <View style={styles.quantityControls}>
+                            <Pressable
+                                style={styles.quantityButton}
+                                onPress={() => setQuantity(value =>
+                                    String(Math.max(1, (Number(value) || 1) - 1))
+                                )}
+                                accessibilityLabel="تقليل عدد الملصقات"
+                            >
+                                <Minus size={18} color={colors.dark} />
+                            </Pressable>
+                            <TextInput
+                                value={quantity}
+                                onChangeText={value =>
+                                    setQuantity(value.replace(/[^0-9]/g, ""))
+                                }
+                                keyboardType="number-pad"
+                                style={styles.quantityInput}
+                                textAlign="center"
+                                selectTextOnFocus
+                            />
+                            <Pressable
+                                style={styles.quantityButton}
+                                onPress={() => setQuantity(value =>
+                                    String(Math.min(5000, (Number(value) || 0) + 1))
+                                )}
+                                accessibilityLabel="زيادة عدد الملصقات"
+                            >
+                                <Plus size={18} color={colors.primary} />
+                            </Pressable>
+                        </View>
 
                         <Text style={styles.hint}>
-                            الكمية الحالية: {selected.stock}
-                            {"\n"}
-                            مقاس الورق: A4 — عدد 24 ملصقاً في الصفحة
+                            {Number(quantity) > 0
+                                ? `سيتم إنشاء ${Math.ceil(Number(quantity) / LABELS_PER_PAGE)} صفحة A4`
+                                : "أدخل عدد الملصقات المطلوبة"}
+                            {"\n"}مقاس الورق: A4 — 24 ملصقاً في الصفحة
                         </Text>
-
-                        <View style={styles.qrPreview}>
-                            <QRCode
-                                value={`warehouse://product/${selected.id}`}
-                                size={75}
-                                getRef={(ref: any) => {
-                                    qrRef.current = ref;
-                                }}
-                            />
-                            <Text style={styles.qrCaption}>معاينة QR</Text>
-                        </View>
 
                         <Pressable
                             style={[
@@ -391,184 +502,5 @@ export default function PrintLabelsScreen() {
     );
 }
 
-const styles = StyleSheet.create({
-
-    safe: {
-        flex: 1,
-        backgroundColor: colors.background,
-    },
-    container: {
-        flex: 1,
-    },
-    header: {
-        paddingHorizontal: 20,
-        paddingTop: 15,
-        paddingBottom: 10,
-    },
-    eyebrow: {
-        color: colors.teal,
-        fontSize: 11,
-        textAlign: "right",
-    },
-    title: {
-        color: colors.text,
-        fontSize: 25,
-        fontWeight: "800",
-        textAlign: "right",
-        marginTop: 5,
-    },
-    subtitle: {
-        color: colors.muted,
-        fontSize: 12,
-        textAlign: "right",
-        marginTop: 5,
-    },
-    search: {
-        marginHorizontal: 20,
-        marginVertical: 10,
-        backgroundColor: colors.surface,
-        borderColor: colors.border,
-        borderWidth: 1,
-        borderRadius: 13,
-        flexDirection: "row",
-        alignItems: "center",
-        paddingHorizontal: 12,
-        gap: 9,
-    },
-    searchInput: {
-        flex: 1,
-        height: 44,
-        color: colors.text,
-        writingDirection: "rtl",
-    },
-    list: {
-        paddingHorizontal: 20,
-        paddingBottom: 15,
-    },
-    product: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 12,
-        padding: 13,
-        marginBottom: 9,
-        borderRadius: 13,
-        borderWidth: 1,
-        borderColor: colors.border,
-        backgroundColor: colors.surface,
-    },
-    selectedProduct: {
-        borderColor: colors.teal,
-        backgroundColor: colors.tealSoft,
-    },
-    productDetails: {
-        flex: 1,
-        alignItems: "flex-end",
-    },
-    productName: {
-        color: colors.text,
-        fontWeight: "700",
-        fontSize: 13,
-        textAlign: "right",
-    },
-    productSku: {
-        color: colors.muted,
-        fontSize: 10,
-        marginTop: 4,
-    },
-    stockBox: {
-        alignItems: "center",
-        minWidth: 38,
-    },
-    stock: {
-        color: colors.text,
-        fontSize: 15,
-        fontWeight: "800",
-    },
-    stockLabel: {
-        color: colors.muted,
-        fontSize: 9,
-    },
-    bottomPanel: {
-        padding: 16,
-        paddingHorizontal: 20,
-        backgroundColor: colors.surface,
-        borderTopWidth: 1,
-        borderTopColor: colors.border,
-    },
-    sectionTitle: {
-        color: colors.text,
-        fontWeight: "800",
-        textAlign: "right",
-        fontSize: 14,
-    },
-    selectedName: {
-        color: colors.teal,
-        textAlign: "right",
-        fontSize: 13,
-        marginTop: 5,
-    },
-    inputLabel: {
-        color: colors.muted,
-        textAlign: "right",
-        fontSize: 11,
-        marginTop: 12,
-    },
-    quantityInput: {
-        height: 43,
-        marginTop: 6,
-        borderRadius: 10,
-        borderWidth: 1,
-        borderColor: colors.border,
-        color: colors.text,
-        fontSize: 18,
-        fontWeight: "800",
-        backgroundColor: colors.background,
-    },
-    hint: {
-        color: colors.muted,
-        fontSize: 10,
-        lineHeight: 17,
-        textAlign: "right",
-        marginTop: 7,
-    },
-    qrPreview: {
-        position: "absolute",
-        right: 20,
-        top: 16,
-        alignItems: "center",
-    },
-    qrCaption: {
-        color: colors.muted,
-        fontSize: 9,
-        marginTop: 3,
-    },
-    printButton: {
-        backgroundColor: colors.teal,
-        borderRadius: 12,
-        minHeight: 48,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 9,
-        marginTop: 12,
-    },
-    disabled: {
-        opacity: 0.5,
-    },
-    printText: {
-        color: "#fff",
-        fontSize: 13,
-        fontWeight: "800",
-    },
-    empty: {
-        alignItems: "center",
-        padding: 30,
-    },
-    footerHint: {
-        padding: 15,
-        alignItems: "center",
-    },
-
-});
 
 

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Warehouse",
     "slug": "warehouse-prototype",
-    "scheme": ["warehouse", "com.example.warehouse"],
+    "scheme": "warehouse",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",

@@ -1,17 +1,15 @@
-
+import styles from "../../src/styles/app-tabs-reports.styles";
 import { useCallback, useMemo, useState } from "react";
 import {
-  Modal,
   Pressable,
   ScrollView,
-  StyleSheet,
   Text,
   View,
 } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { ChevronLeft, ChevronRight, CalendarDays, X } from "lucide-react-native";
+import { ChevronLeft, ChevronRight, CalendarDays, X, ChartNoAxesCombined } from "lucide-react-native";
 
 import {
   getDashboard,
@@ -20,13 +18,10 @@ import {
 
 import {
   colors,
-  fonts,
-  spacing,
-  radius,
-  typography,
-  layout,
+
 } from "../../src/theme";
 import { Header, SectionTitle } from "../../src/ui";
+import ResponsiveModal from "../../src/components/ResponsiveModal";
 
 type Period = "day" | "month" | "year";
 
@@ -183,6 +178,7 @@ function ReportRow({
   return (
     <View style={styles.reportRow}>
       <Text style={styles.rowLabel}>{label}</Text>
+
       <Text
         style={[
           styles.rowValue,
@@ -211,6 +207,12 @@ export default function ReportsScreen() {
     totalUnits: 0,
     lowStock: 0,
     movementsToday: 0,
+    inventoryCost: 0,
+    potentialRevenue: 0,
+    todaySalesRevenue: 0,
+    todayCostOfSales: 0,
+    todayGrossProfit: 0,
+    todayUnpricedSales: 0,
     recent: [],
   });
 
@@ -394,7 +396,7 @@ export default function ReportsScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
+    <SafeAreaView style={styles.safe} edges={["top"]}>
       <ScrollView
         style={styles.page}
         contentContainerStyle={styles.content}
@@ -404,6 +406,7 @@ export default function ReportsScreen() {
           eyebrow="إدارة المستودع"
           title="التقارير والتحليلات"
           subtitle="تابع الأداء المالي وحركة المخزون"
+          icon={<ChartNoAxesCombined color={colors.primary} size={24} />}
         />
 
         {/* Period navigation */}
@@ -444,9 +447,8 @@ export default function ReportsScreen() {
               style={styles.arrowButton}
               hitSlop={8}
             >
-              {/* MARK:- Left
-               */}
-              <ChevronLeft size={21} color={colors.text} />
+
+              <ChevronRight size={21} color={colors.text} />
             </Pressable>
 
             <Pressable
@@ -472,7 +474,7 @@ export default function ReportsScreen() {
               hitSlop={8}
               disabled={isCurrentPeriod}
             >
-              <ChevronRight
+              <ChevronLeft
                 size={21}
                 color={isCurrentPeriod ? colors.border : colors.text}
               />
@@ -495,7 +497,7 @@ export default function ReportsScreen() {
         </View>
 
         {/* Period activity */}
-        {/* <SectionTitle title="ملخص الفترة المحددة" /> */}
+        <SectionTitle title="ملخص الفترة المحددة" />
 
         <View style={styles.summaryGrid}>
           <SummaryCard
@@ -586,18 +588,18 @@ export default function ReportsScreen() {
         <SectionTitle title="قيمة المخزون الحالي" />
 
         <View style={styles.inventoryCard}>
-          <ReportRow
-            label="تكلفة المخزون"
-            value={money(financials.inventoryCost)}
-          />
-
-          <Divider />
 
           <ReportRow
             label="قيمة البيع المتوقعة"
             value={money(financials.potentialRevenue)}
             valueColor={colors.teal}
           />
+          <Divider />
+          <ReportRow
+            label="تكلفة المخزون"
+            value={money(financials.inventoryCost)}
+          />
+
 
           <Text style={styles.infoText}>
             هذه القيم تمثل المخزون الحالي وليست مقيدة بالفترة الزمنية المختارة.
@@ -679,538 +681,104 @@ export default function ReportsScreen() {
       </ScrollView>
 
       {/* Period popup */}
-      <Modal
+      <ResponsiveModal
         visible={popupVisible}
-        transparent
-        animationType="fade"
         onRequestClose={() => setPopupVisible(false)}
+        contentStyle={styles.popup}
       >
-        <Pressable
-          style={styles.modalBackdrop}
-          onPress={() => setPopupVisible(false)}
-        >
-          <Pressable
-            style={styles.popup}
-            onPress={() => { }}
-          >
-            <View style={styles.popupHeader}>
-              <View>
-                <Text style={styles.popupTitle}>
-                  الانتقال إلى فترة
-                </Text>
-                <Text style={styles.popupSubtitle}>
-                  اختر الفترة التي تريد عرض تقريرها
-                </Text>
-              </View>
-
-              <Pressable
-                onPress={() => setPopupVisible(false)}
-                style={styles.closeButton}
-              >
-                <X size={19} color={colors.text} />
-              </Pressable>
+        <View>
+          <View style={styles.popupHeader}>
+            <View>
+              <Text style={styles.popupTitle}>
+                الانتقال إلى فترة
+              </Text>
+              <Text style={styles.popupSubtitle}>
+                اختر الفترة التي تريد عرض تقريرها
+              </Text>
             </View>
 
-            <Text style={styles.popupSectionTitle}>
-              الفترات السريعة
-            </Text>
-
             <Pressable
-              style={styles.popupOption}
-              onPress={goToToday}
-            >
-              <View style={styles.popupOptionIcon}>
-                <CalendarDays size={19} color={colors.teal} />
-              </View>
-              <View style={styles.popupOptionText}>
-                <Text style={styles.popupOptionTitle}>اليوم</Text>
-                <Text style={styles.popupOptionDescription}>
-                  عرض تقرير اليوم الحالي
-                </Text>
-              </View>
-              <ChevronLeft size={18} color={colors.muted} />
-            </Pressable>
-
-            <Pressable
-              style={styles.popupOption}
-              onPress={goToCurrentMonth}
-            >
-              <View style={styles.popupOptionIcon}>
-                <CalendarDays size={19} color={colors.teal} />
-              </View>
-              <View style={styles.popupOptionText}>
-                <Text style={styles.popupOptionTitle}>هذا الشهر</Text>
-                <Text style={styles.popupOptionDescription}>
-                  عرض تقرير الشهر الحالي
-                </Text>
-              </View>
-              <ChevronLeft size={18} color={colors.muted} />
-            </Pressable>
-
-            <Pressable
-              style={styles.popupOption}
-              onPress={goToCurrentYear}
-            >
-              <View style={styles.popupOptionIcon}>
-                <CalendarDays size={19} color={colors.teal} />
-              </View>
-              <View style={styles.popupOptionText}>
-                <Text style={styles.popupOptionTitle}>هذه السنة</Text>
-                <Text style={styles.popupOptionDescription}>
-                  عرض تقرير السنة الحالية
-                </Text>
-              </View>
-              <ChevronLeft size={18} color={colors.muted} />
-            </Pressable>
-
-            <Divider />
-
-            <Text style={styles.popupCurrentLabel}>
-              الفترة المعروضة حالياً
-            </Text>
-
-            <Text style={styles.popupCurrentValue}>
-              {getPeriodTitle(selectedDate, period)}
-            </Text>
-
-            <Pressable
-              style={styles.popupDone}
               onPress={() => setPopupVisible(false)}
+              style={styles.closeButton}
             >
-              <Text style={styles.popupDoneText}>
-                تم
-              </Text>
+              <X size={19} color={colors.text} />
             </Pressable>
+          </View>
+
+          <Text style={styles.popupSectionTitle}>
+            الفترات السريعة
+          </Text>
+
+          <Pressable
+            style={styles.popupOption}
+            onPress={goToToday}
+          >
+            <View style={styles.popupOptionIcon}>
+              <CalendarDays size={19} color={colors.teal} />
+            </View>
+            <View style={styles.popupOptionText}>
+              <Text style={styles.popupOptionTitle}>اليوم</Text>
+              <Text style={styles.popupOptionDescription}>
+                عرض تقرير اليوم الحالي
+              </Text>
+            </View>
+            <ChevronLeft size={18} color={colors.muted} />
           </Pressable>
-        </Pressable>
-      </Modal>
+
+          <Pressable
+            style={styles.popupOption}
+            onPress={goToCurrentMonth}
+          >
+            <View style={styles.popupOptionIcon}>
+              <CalendarDays size={19} color={colors.teal} />
+            </View>
+            <View style={styles.popupOptionText}>
+              <Text style={styles.popupOptionTitle}>هذا الشهر</Text>
+              <Text style={styles.popupOptionDescription}>
+                عرض تقرير الشهر الحالي
+              </Text>
+            </View>
+            <ChevronLeft size={18} color={colors.muted} />
+          </Pressable>
+
+          <Pressable
+            style={styles.popupOption}
+            onPress={goToCurrentYear}
+          >
+            <View style={styles.popupOptionIcon}>
+              <CalendarDays size={19} color={colors.teal} />
+            </View>
+            <View style={styles.popupOptionText}>
+              <Text style={styles.popupOptionTitle}>هذه السنة</Text>
+              <Text style={styles.popupOptionDescription}>
+                عرض تقرير السنة الحالية
+              </Text>
+            </View>
+            <ChevronLeft size={18} color={colors.muted} />
+          </Pressable>
+
+          <Divider />
+
+          <Text style={styles.popupCurrentLabel}>
+            الفترة المعروضة حالياً
+          </Text>
+
+          <Text style={styles.popupCurrentValue}>
+            {getPeriodTitle(selectedDate, period)}
+          </Text>
+
+          <Pressable
+            style={styles.popupDone}
+            onPress={() => setPopupVisible(false)}
+          >
+            <Text style={styles.popupDoneText}>
+              تم
+            </Text>
+          </Pressable>
+        </View>
+      </ResponsiveModal>
     </SafeAreaView>
   );
 }
 
 
-const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  page: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  content: {
-    paddingHorizontal: spacing.screen,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.xxxl,
-  },
-
-  periodPanel: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.md,
-    marginTop: spacing.md,
-    marginBottom: spacing.xxl,
-  },
-  periodTabs: {
-    flexDirection: "row",
-    backgroundColor: colors.surfaceAlt,
-    borderRadius: radius.md,
-    padding: spacing.xs,
-    gap: spacing.xs,
-  },
-  periodTab: {
-    flex: 1,
-    paddingVertical: spacing.md,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: radius.sm,
-  },
-  periodTabActive: {
-    backgroundColor: colors.primary,
-  },
-  periodTabText: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.small,
-  },
-  periodTabTextActive: {
-    color: colors.white,
-    fontFamily: fonts.heading,
-  },
-  dateNavigation: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: spacing.lg,
-  },
-  arrowButton: {
-    width: 42,
-    height: 42,
-    borderRadius: radius.md,
-    backgroundColor: colors.surfaceAlt,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  dateButton: {
-    flex: 1,
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingHorizontal: spacing.xs,
-  },
-  dateText: {
-    color: colors.dark,
-    fontFamily: fonts.heading,
-    fontSize: typography.subtitle,
-    textAlign: "center",
-  },
-  periodFooter: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: spacing.md,
-    paddingTop: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  periodFooterText: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.caption,
-  },
-  todayLink: {
-    color: colors.primary,
-    fontFamily: fonts.heading,
-    fontSize: typography.small,
-  },
-
-  summaryGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.md,
-    marginBottom: spacing.xxl,
-  },
-  summaryCard: {
-    width: "48%",
-    flexGrow: 1,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  summaryAccent: {
-    width: 28,
-    height: 4,
-    borderRadius: radius.full,
-    alignSelf: "flex-end",
-    marginBottom: spacing.md,
-  },
-  summaryLabel: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.small,
-    textAlign: "right",
-  },
-  summaryValue: {
-    color: colors.dark,
-    fontFamily: fonts.english,
-    fontSize: typography.heading,
-    textAlign: "right",
-    marginTop: spacing.sm,
-    writingDirection: "ltr",
-  },
-  summaryDescription: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.caption,
-    textAlign: "right",
-    marginTop: spacing.xs,
-  },
-
-  profitCard: {
-    backgroundColor: colors.dark,
-    borderRadius: radius.xl,
-    padding: spacing.xl,
-    marginBottom: spacing.xxl,
-  },
-  profitHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  profitEyebrow: {
-    color: colors.white,
-    fontFamily: fonts.heading,
-    fontSize: typography.subtitle,
-    textAlign: "right",
-  },
-  profitCaption: {
-    color: "#E9D9CE",
-    fontFamily: fonts.body,
-    fontSize: typography.small,
-    marginTop: spacing.xs,
-    textAlign: "right",
-  },
-  profitBadge: {
-    backgroundColor: "rgba(233,177,98,0.18)",
-    borderRadius: radius.full,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-  },
-  profitBadgeText: {
-    color: colors.secondary,
-    fontFamily: fonts.heading,
-    fontSize: typography.small,
-  },
-  profitValue: {
-    color: colors.white,
-    fontFamily: fonts.english,
-    fontSize: typography.title,
-    marginTop: spacing.xxl,
-    marginBottom: spacing.xl,
-    textAlign: "right",
-    writingDirection: "ltr",
-  },
-  profitDivider: {
-    height: 1,
-    backgroundColor: "rgba(255,255,255,0.18)",
-  },
-  profitDetails: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    paddingTop: spacing.lg,
-    gap: spacing.md,
-  },
-  profitDetail: {
-    flex: 1,
-  },
-  profitDetailLabel: {
-    color: "#E9D9CE",
-    fontFamily: fonts.body,
-    fontSize: typography.caption,
-    textAlign: "right",
-  },
-  profitDetailValue: {
-    color: colors.white,
-    fontFamily: fonts.english,
-    fontSize: typography.body,
-    marginTop: spacing.sm,
-    textAlign: "right",
-    writingDirection: "ltr",
-  },
-  profitWarning: {
-    backgroundColor: "rgba(255,255,255,0.10)",
-    padding: spacing.md,
-    borderRadius: radius.md,
-    marginTop: spacing.lg,
-  },
-  profitWarningText: {
-    color: "#F1E5DD",
-    fontFamily: fonts.body,
-    fontSize: typography.small,
-    lineHeight: 21,
-    textAlign: "right",
-  },
-
-  inventoryCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.xs,
-    marginBottom: spacing.xxl,
-  },
-  reportRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: spacing.md,
-    paddingVertical: spacing.lg,
-  },
-  rowLabel: {
-    flex: 1,
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.small,
-    textAlign: "right",
-  },
-  rowValue: {
-    color: colors.dark,
-    fontFamily: fonts.english,
-    fontSize: typography.body,
-    textAlign: "left",
-    writingDirection: "ltr",
-  },
-  divider: {
-    height: 1,
-    backgroundColor: colors.border,
-  },
-  infoText: {
-    color: colors.muted,
-    backgroundColor: colors.surfaceAlt,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    fontFamily: fonts.body,
-    fontSize: typography.small,
-    lineHeight: 21,
-    textAlign: "right",
-    marginTop: spacing.md,
-    marginBottom: spacing.md,
-  },
-
-  currentStats: {
-    flexDirection: "row",
-    paddingVertical: spacing.lg,
-    gap: spacing.sm,
-  },
-  currentStat: {
-    flex: 1,
-    alignItems: "center",
-  },
-  currentStatLabel: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.caption,
-    textAlign: "center",
-  },
-  currentStatValue: {
-    color: colors.dark,
-    fontFamily: fonts.english,
-    fontSize: typography.heading,
-    marginTop: spacing.md,
-  },
-  stockStatus: {
-    padding: spacing.md,
-    borderRadius: radius.md,
-    marginBottom: spacing.md,
-  },
-  stockStatusWarning: {
-    backgroundColor: "#FFF3E8",
-  },
-  stockStatusGood: {
-    backgroundColor: colors.successSoft,
-  },
-  stockStatusText: {
-    fontFamily: fonts.body,
-    fontSize: typography.small,
-    textAlign: "center",
-  },
-
-  footer: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.caption,
-    textAlign: "center",
-    marginTop: spacing.xs,
-  },
-
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(40,22,16,0.52)",
-    justifyContent: "center",
-    padding: spacing.xl,
-  },
-  popup: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.xl,
-    padding: spacing.xl,
-    elevation: 10,
-  },
-  popupHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: spacing.xxl,
-  },
-  popupTitle: {
-    color: colors.dark,
-    fontFamily: fonts.heading,
-    fontSize: typography.heading,
-    textAlign: "right",
-  },
-  popupSubtitle: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.small,
-    marginTop: spacing.sm,
-    textAlign: "right",
-  },
-  closeButton: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.md,
-    backgroundColor: colors.surfaceAlt,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  popupSectionTitle: {
-    color: colors.muted,
-    fontFamily: fonts.heading,
-    fontSize: typography.small,
-    textAlign: "right",
-    marginBottom: spacing.md,
-  },
-  popupOption: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: spacing.md,
-    gap: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  popupOptionIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: radius.md,
-    backgroundColor: colors.tealSoft,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  popupOptionText: {
-    flex: 1,
-  },
-  popupOptionTitle: {
-    color: colors.dark,
-    fontFamily: fonts.heading,
-    fontSize: typography.body,
-    textAlign: "right",
-  },
-  popupOptionDescription: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.small,
-    marginTop: spacing.xs,
-    textAlign: "right",
-  },
-  popupCurrentLabel: {
-    color: colors.muted,
-    fontFamily: fonts.body,
-    fontSize: typography.caption,
-    textAlign: "center",
-    marginTop: spacing.xl,
-  },
-  popupCurrentValue: {
-    color: colors.dark,
-    fontFamily: fonts.english,
-    fontSize: typography.body,
-    textAlign: "center",
-    marginTop: spacing.sm,
-  },
-  popupDone: {
-    backgroundColor: colors.primary,
-    borderRadius: radius.md,
-    paddingVertical: spacing.md,
-    alignItems: "center",
-    marginTop: spacing.xl,
-  },
-  popupDoneText: {
-    color: colors.white,
-    fontFamily: fonts.heading,
-    fontSize: typography.body,
-  },
-});

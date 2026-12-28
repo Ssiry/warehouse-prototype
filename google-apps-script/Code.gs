@@ -17,6 +17,10 @@
 
 const VERSION = "1.0.0";
 const TABLES = {
+  supplier: {
+    sheet: "Suppliers",
+    headers: ["id", "name", "address", "phone", "created_at", "updated_at"]
+  },
   category: {
     sheet: "Categories",
     headers: ["id", "name", "normalized_name", "created_at"]
@@ -25,7 +29,8 @@ const TABLES = {
     sheet: "Products",
     headers: [
       "id", "name", "sku", "barcode", "category", "photo_uri",
-      "photos_json", "photos_drive_json", "supplier_name",
+      "photos_json", "photos_drive_json", "supplier_name", "supplier_address", "supplier_phone",
+      "supplier_id",
       "purchase_price", "selling_price", "unit", "minimum_stock",
       "is_active", "created_at", "updated_at"
     ]
@@ -40,7 +45,7 @@ const TABLES = {
   sale: {
     sheet: "Sales",
     headers: [
-      "id", "invoice_number", "customer_name", "subtotal", "discount",
+      "id", "invoice_number", "customer_name", "customer_address", "customer_phone", "subtotal", "discount",
       "total", "note", "created_at", "pdf_drive_id", "pdf_drive_url"
     ]
   },
@@ -228,6 +233,7 @@ function bootstrap_(snapshot, deviceId) {
   // Preserve foreign-key order when other devices replay the initial history.
   const rows = [
     ["category", snapshot.categories || []],
+    ["supplier", snapshot.suppliers || []],
     ["product", snapshot.products || []],
     ["sale", snapshot.sales || []],
     ["sale_item", snapshot.saleItems || []],
@@ -253,6 +259,7 @@ function mergeSnapshot_(snapshot, deviceId) {
   const known = ledgerOperationIds_(ledger);
   const rows = [
     ["category", snapshot.categories || []],
+    ["supplier", snapshot.suppliers || []],
     ["product", snapshot.products || []],
     ["sale", snapshot.sales || []],
     ["sale_item", snapshot.saleItems || []],

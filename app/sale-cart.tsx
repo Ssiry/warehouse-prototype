@@ -1,7 +1,6 @@
-
+import styles from "../src/styles/app-sale-cart.styles";
 import { useMemo, useState } from "react";
 import {
-    Alert,
     KeyboardAvoidingView,
     Platform,
     Pressable,
@@ -12,35 +11,26 @@ import {
     View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { router, useLocalSearchParams } from "expo-router";
+import { router } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { Minus, Plus, Trash2, X, ShoppingBag } from "lucide-react-native";
 import { createSale } from "../src/db/repository";
 import { colors, fonts, spacing, radius, typography } from "../src/theme";
 import { generateSaleInvoice } from "../src/utils/invoicePdf";
-
-type CartItem = {
-    product_id: string;
-    name: string;
-    selling_price: number;
-    stock: number;
-    quantity: number;
-};
+import { goBackOrReplace } from "../src/utils/navigation";
+import { useCartStore } from "../src/store/cart";
+import { Alert } from "../src/components/AppAlert";
+import { Header } from "../src/ui";
 
 export default function SaleCartScreen() {
     const db = useSQLiteContext();
-    const params = useLocalSearchParams<{ cart?: string }>();
-
-    const [cart, setCart] = useState<CartItem[]>(() => {
-        try {
-            const parsed = JSON.parse(params.cart || "[]");
-            return Array.isArray(parsed) ? parsed : [];
-        } catch {
-            return [];
-        }
-    });
+    const cart = useCartStore((state) => state.cart);
+    const setCart = useCartStore((state) => state.setCart);
+    const clearCart = useCartStore((state) => state.clearCart);
 
     const [customerName, setCustomerName] = useState("");
+    const [customerAddress, setCustomerAddress] = useState("");
+    const [customerPhone, setCustomerPhone] = useState("");
     const [discountText, setDiscountText] = useState("0");
     const [note, setNote] = useState("");
     const [saving, setSaving] = useState(false);
@@ -109,6 +99,8 @@ export default function SaleCartScreen() {
         try {
             const sale = await createSale(db, {
                 customer_name: customerName,
+                customer_address: customerAddress,
+                customer_phone: customerPhone,
                 discount,
                 note,
                 items: cart.map(item => ({
@@ -117,6 +109,7 @@ export default function SaleCartScreen() {
                     unit_price: item.selling_price,
                 })),
             });
+            clearCart();
 
             try {
                 await generateSaleInvoice(sale, db);
@@ -149,16 +142,21 @@ export default function SaleCartScreen() {
                 style={styles.page}
                 behavior={Platform.OS === "ios" ? "padding" : undefined}
             >
-                <View style={styles.header}>
-                    <Pressable onPress={() => router.back()} style={styles.close}>
-                        <X color={colors.dark} size={21} />
-                    </Pressable>
-                    <View style={styles.headerText}>
-                        <Text style={styles.title}>سلة البيع</Text>
-                        <Text style={styles.subtitle}>{cart.length} منتج في الفاتورة</Text>
-                    </View>
-                    <ShoppingBag color={colors.primary} size={25} />
-                </View>
+                <Header
+                    eyebrow="إتمام البيع"
+                    title="سلة البيع"
+                    subtitle={`${cart.length} منتج في الفاتورة`}
+                    accessory={
+                        <Pressable
+                            onPress={() => goBackOrReplace("/(tabs)/products")}
+                            style={styles.close}
+                            accessibilityRole="button"
+                            accessibilityLabel="العودة للمنتجات"
+                        >
+                            <X color={colors.dark} size={21} />
+                        </Pressable>
+                    }
+                />
 
                 <ScrollView
                     contentContainerStyle={styles.content}
@@ -170,7 +168,7 @@ export default function SaleCartScreen() {
                             <ShoppingBag size={38} color={colors.muted} />
                             <Text style={styles.emptyTitle}>السلة فارغة</Text>
                             <Text style={styles.subtitle}>ارجع إلى المنتجات واختر ما تريد بيعه.</Text>
-                            <Pressable style={styles.primaryButton} onPress={() => router.back()}>
+                            <Pressable style={styles.primaryButton} onPress={() => goBackOrReplace("/(tabs)/products")}>
                                 <Text style={styles.primaryButtonText}>العودة للمنتجات</Text>
                             </Pressable>
                         </View>
@@ -237,6 +235,23 @@ export default function SaleCartScreen() {
                                     textAlign="right"
                                 />
                                 <TextInput
+                                    value={customerAddress}
+                                    onChangeText={setCustomerAddress}
+                                    placeholder="عنوان العميل (اختياري)"
+                                    placeholderTextColor={colors.muted}
+                                    style={styles.input}
+                                    textAlign="right"
+                                />
+                                <TextInput
+                                    value={customerPhone}
+                                    onChangeText={setCustomerPhone}
+                                    placeholder="رقم هاتف العميل (اختياري)"
+                                    placeholderTextColor={colors.muted}
+                                    keyboardType="phone-pad"
+                                    style={styles.input}
+                                    textAlign="right"
+                                />
+                                <TextInput
                                     value={note}
                                     onChangeText={setNote}
                                     placeholder="ملاحظات الفاتورة (اختياري)"
@@ -293,186 +308,3 @@ export default function SaleCartScreen() {
     );
 }
 
-const styles = StyleSheet.create({
-    page: { flex: 1, backgroundColor: colors.background },
-    header: {
-        paddingHorizontal: spacing.lg,
-        paddingVertical: spacing.md,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: spacing.md,
-        borderBottomWidth: 1,
-        borderBottomColor: colors.border,
-        backgroundColor: colors.surface,
-    },
-    close: {
-        width: 40,
-        height: 40,
-        borderRadius: radius.md,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: colors.surfaceAlt,
-    },
-    headerText: { flex: 1, alignItems: "flex-end" },
-    title: {
-        color: colors.dark,
-        fontFamily: fonts.heading,
-        fontSize: typography.heading,
-    },
-    subtitle: {
-        color: colors.muted,
-        fontFamily: fonts.body,
-        fontSize: typography.small,
-        marginTop: 3,
-    },
-    content: { padding: spacing.lg, paddingBottom: 40, gap: spacing.md },
-    empty: { alignItems: "center", paddingVertical: 70, gap: spacing.md },
-    emptyTitle: {
-        color: colors.dark,
-        fontFamily: fonts.heading,
-        fontSize: typography.subtitle,
-    },
-    itemCard: {
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: radius.lg,
-        padding: spacing.md,
-        gap: spacing.md,
-    },
-    itemTop: { flexDirection: "row", alignItems: "center", gap: spacing.md },
-    itemDetails: { flex: 1, alignItems: "flex-end" },
-    itemName: {
-        color: colors.dark,
-        fontFamily: fonts.heading,
-        fontSize: typography.subtitle,
-        textAlign: "right",
-    },
-    stockText: {
-        color: colors.muted,
-        fontFamily: fonts.body,
-        fontSize: typography.caption,
-        marginTop: 3,
-    },
-    itemBottom: {
-        flexDirection: "row",
-        alignItems: "flex-end",
-        justifyContent: "space-between",
-        gap: spacing.sm,
-        borderTopWidth: 1,
-        borderTopColor: colors.border,
-        paddingTop: spacing.md,
-    },
-    quantityControl: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: spacing.sm,
-    },
-    quantityButton: {
-        width: 32,
-        height: 32,
-        borderRadius: radius.md,
-        backgroundColor: colors.surfaceAlt,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    quantity: {
-        color: colors.dark,
-        fontFamily: fonts.english,
-        fontSize: typography.body,
-        minWidth: 20,
-        textAlign: "center",
-    },
-    priceEditor: { alignItems: "flex-end", flex: 1 },
-    fieldLabel: {
-        color: colors.muted,
-        fontFamily: fonts.body,
-        fontSize: typography.caption,
-    },
-    priceInput: {
-        width: 85,
-        minHeight: 36,
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: radius.sm,
-        paddingHorizontal: spacing.sm,
-        color: colors.dark,
-        fontFamily: fonts.english,
-        textAlign: "center",
-    },
-    lineTotal: {
-        color: colors.primary,
-        fontFamily: fonts.heading,
-        fontSize: typography.small,
-        paddingBottom: 8,
-    },
-    section: {
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: radius.lg,
-        padding: spacing.md,
-        gap: spacing.sm,
-    },
-    sectionTitle: {
-        color: colors.dark,
-        fontFamily: fonts.heading,
-        fontSize: typography.subtitle,
-        textAlign: "right",
-    },
-    input: {
-        minHeight: 46,
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: radius.md,
-        paddingHorizontal: spacing.md,
-        color: colors.dark,
-        backgroundColor: colors.background,
-        fontFamily: fonts.body,
-    },
-    summary: {
-        backgroundColor: colors.surface,
-        borderWidth: 1,
-        borderColor: colors.border,
-        borderRadius: radius.lg,
-        padding: spacing.lg,
-        gap: spacing.md,
-    },
-    summaryRow: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-    },
-    summaryLabel: { color: colors.muted, fontFamily: fonts.body },
-    summaryValue: { color: colors.dark, fontFamily: fonts.english },
-    totalRow: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        borderTopWidth: 1,
-        borderTopColor: colors.border,
-        paddingTop: spacing.md,
-    },
-    totalLabel: {
-        color: colors.dark,
-        fontFamily: fonts.heading,
-        fontSize: typography.subtitle,
-    },
-    totalValue: {
-        color: colors.primary,
-        fontFamily: fonts.heading,
-        fontSize: typography.subtitle,
-    },
-    primaryButton: {
-        minHeight: 52,
-        borderRadius: radius.md,
-        backgroundColor: colors.primary,
-        alignItems: "center",
-        justifyContent: "center",
-        paddingHorizontal: spacing.lg,
-    },
-    primaryButtonText: {
-        color: colors.white,
-        fontFamily: fonts.body,
-        fontSize: typography.body,
-    },
-    disabled: { opacity: 0.45 },
-});

@@ -201,8 +201,9 @@ async function restoreProductPhotos(
 }
 
 async function snapshot(db: SQLiteDatabase, idToken: string) {
-  const [categories, rawProducts, movements, sales, saleItems] = await Promise.all([
+  const [categories, suppliers, rawProducts, movements, sales, saleItems] = await Promise.all([
     db.getAllAsync<Record<string, unknown>>("SELECT * FROM categories ORDER BY created_at"),
+    db.getAllAsync<Record<string, unknown>>("SELECT * FROM suppliers ORDER BY created_at"),
     db.getAllAsync<Record<string, unknown>>("SELECT * FROM products ORDER BY created_at"),
     db.getAllAsync<Record<string, unknown>>("SELECT * FROM stock_movements ORDER BY created_at"),
     db.getAllAsync<Record<string, unknown>>("SELECT * FROM sales ORDER BY created_at"),
@@ -210,7 +211,7 @@ async function snapshot(db: SQLiteDatabase, idToken: string) {
   ]);
   const products = [];
   for (const product of rawProducts) products.push(await prepareProductPayload(db, idToken, product));
-  return { categories, products, movements, sales, saleItems };
+  return { categories, suppliers, products, movements, sales, saleItems };
 }
 
 async function uploadPendingInvoicePdfs(db: SQLiteDatabase, idToken: string) {
@@ -270,17 +271,42 @@ async function applyChange(db: SQLiteDatabase, idToken: string, change: CloudCha
     return;
   }
 
+  if (change.entityType === "supplier") {
+    if (change.operation === "delete") {
+      await db.runAsync(
+        `UPDATE products SET supplier_id = NULL,
+          supplier_name = '', supplier_address = '', supplier_phone = '',
+          updated_at = ? WHERE supplier_id = ?`,
+        new Date().toISOString(),
+        change.entityId
+      );
+      await db.runAsync("DELETE FROM suppliers WHERE id = ?", change.entityId);
+      return;
+    }
+    await db.runAsync(
+      "INSERT INTO suppliers (id,name,address,phone,created_at,updated_at) VALUES (?,?,?,?,?,?) " +
+      "ON CONFLICT(id) DO UPDATE SET name=excluded.name,address=excluded.address," +
+      "phone=excluded.phone,updated_at=excluded.updated_at WHERE excluded.updated_at >= suppliers.updated_at",
+      String(v("id", change.entityId)), String(v("name", "")),
+      String(v("address", "")), String(v("phone", "")),
+      String(v("created_at", new Date().toISOString())),
+      String(v("updated_at", new Date().toISOString()))
+    );
+    return;
+  }
+
   if (change.entityType === "product") {
     const localPhotos = await restoreProductPhotos(db, idToken, p);
     const photosJson = JSON.stringify(localPhotos);
     await db.runAsync(
-      "INSERT INTO products (id,name,sku,barcode,category,photo_uri,photos_json,supplier_name,purchase_price,selling_price,unit,minimum_stock,is_active,created_at,updated_at) " +
-      "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET " +
+      "INSERT INTO products (id,name,sku,barcode,category,photo_uri,photos_json,supplier_name,supplier_address,supplier_phone,supplier_id,purchase_price,selling_price,unit,minimum_stock,is_active,created_at,updated_at) " +
+      "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET " +
       "name=excluded.name,sku=excluded.sku,barcode=excluded.barcode,category=excluded.category,photo_uri=excluded.photo_uri," +
       "photos_json=excluded.photos_json,supplier_name=excluded.supplier_name,purchase_price=excluded.purchase_price," +
-      "selling_price=excluded.selling_price,unit=excluded.unit,minimum_stock=excluded.minimum_stock,is_active=excluded.is_active,updated_at=excluded.updated_at WHERE excluded.updated_at >= products.updated_at",
+      "selling_price=excluded.selling_price,supplier_address=excluded.supplier_address,supplier_phone=excluded.supplier_phone,supplier_id=excluded.supplier_id," +
+      "unit=excluded.unit,minimum_stock=excluded.minimum_stock,is_active=excluded.is_active,updated_at=excluded.updated_at WHERE excluded.updated_at >= products.updated_at",
       String(v("id", change.entityId)), String(v("name", "")), v("sku"), v("barcode"), v("category"),
-      localPhotos[0] || null, photosJson, String(v("supplier_name", "")),
+      localPhotos[0] || null, photosJson, String(v("supplier_name", "")), String(v("supplier_address", "")), String(v("supplier_phone", "")), v("supplier_id"),
       Number(v("purchase_price", 0)), Number(v("selling_price", 0)), String(v("unit", "pcs")),
       Number(v("minimum_stock", 0)), Number(v("is_active", 1)),
       String(v("created_at", new Date().toISOString())), String(v("updated_at", new Date().toISOString()))
@@ -307,11 +333,13 @@ async function applyChange(db: SQLiteDatabase, idToken: string, change: CloudCha
       return;
     }
     await db.runAsync(
-      "INSERT INTO sales (id,invoice_number,customer_name,subtotal,discount,total,note,created_at,pdf_drive_id,sync_status) " +
-      "VALUES (?,?,?,?,?,?,?,?,?,'synced') ON CONFLICT(id) DO UPDATE SET " +
+      "INSERT INTO sales (id,invoice_number,customer_name,customer_address,customer_phone,subtotal,discount,total,note,created_at,pdf_drive_id,sync_status) " +
+      "VALUES (?,?,?,?,?,?,?,?,?,?,?,'synced') ON CONFLICT(id) DO UPDATE SET " +
       "invoice_number=excluded.invoice_number,customer_name=excluded.customer_name,subtotal=excluded.subtotal," +
-      "discount=excluded.discount,total=excluded.total,note=excluded.note,pdf_drive_id=excluded.pdf_drive_id,sync_status='synced'",
+      "discount=excluded.discount,total=excluded.total,note=excluded.note," +
+      "customer_address=excluded.customer_address,customer_phone=excluded.customer_phone,pdf_drive_id=excluded.pdf_drive_id,sync_status='synced'",
       String(v("id", change.entityId)), String(v("invoice_number", "")), String(v("customer_name", "عميل نقدي")),
+      String(v("customer_address", "")), String(v("customer_phone", "")),
       Number(v("subtotal", 0)), Number(v("discount", 0)), Number(v("total", 0)), v("note"),
       String(v("created_at", new Date().toISOString())), v("pdf_drive_id")
     );
@@ -332,7 +360,9 @@ async function applyChange(db: SQLiteDatabase, idToken: string, change: CloudCha
 }
 
 async function applyChanges(db: SQLiteDatabase, idToken: string, changes: CloudChange[]) {
-  for (const change of changes) await applyChange(db, idToken, change);
+  await db.withTransactionAsync(async () => {
+    for (const change of changes) await applyChange(db, idToken, change);
+  });
 }
 
 async function pullAllChanges(
@@ -381,6 +411,7 @@ export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: strin
     const initial = await snapshot(db, authToken);
     const initialCount =
       initial.categories.length +
+      initial.suppliers.length +
       initial.products.length +
       initial.movements.length +
       initial.sales.length +

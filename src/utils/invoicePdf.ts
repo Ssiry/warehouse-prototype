@@ -4,11 +4,14 @@ import * as Sharing from "expo-sharing";
 import * as FileSystem from "expo-file-system/legacy";
 import * as bwipjs from "@bwip-js/react-native";
 import type { SQLiteDatabase } from "expo-sqlite";
+import { invoiceQrValue } from "./qrCodes";
 
 export type InvoiceData = {
   id: string;
   invoice_number: string;
   customer_name: string;
+  customer_address: string;
+  customer_phone: string;
   created_at: string;
   note: string;
   subtotal: number;
@@ -46,6 +49,15 @@ const money = (value: number) =>
   })} ج.م`;
 
 export async function generateSaleInvoice(invoice: InvoiceData, db: SQLiteDatabase) {
+  const invoiceQr = await bwipjs.toDataURL({
+    bcid: "qrcode",
+    text: invoiceQrValue(invoice.id),
+    scale: 4,
+    padding: 2,
+    backgroundcolor: "FFFFFF",
+    barcolor: "000000",
+  });
+
   const items = await Promise.all(
     invoice.items.map(async item => {
       let barcodeImage = "";
@@ -132,6 +144,16 @@ export async function generateSaleInvoice(invoice: InvoiceData, db: SQLiteDataba
           <span>اسم العميل</span>
           <strong>${escapeHtml(invoice.customer_name)}</strong>
         </div>
+        ${
+          invoice.customer_phone
+            ? `<div><span>الهاتف</span><strong>${escapeHtml(invoice.customer_phone)}</strong></div>`
+            : ""
+        }
+        ${
+          invoice.customer_address
+            ? `<div><span>العنوان</span><strong>${escapeHtml(invoice.customer_address)}</strong></div>`
+            : ""
+        }
       </div>
 
       <table>
@@ -153,6 +175,10 @@ export async function generateSaleInvoice(invoice: InvoiceData, db: SQLiteDataba
         <div><span>الإجمالي قبل الخصم</span><strong>${money(invoice.subtotal)}</strong></div>
         <div><span>الخصم</span><strong>${money(invoice.discount)}</strong></div>
         <div class="grand-total"><span>الإجمالي النهائي</span><strong>${money(invoice.total)}</strong></div>
+      </div>
+      <div class="invoice-qr">
+        <img src="${invoiceQr.uri}" />
+        <small>امسح لعرض الفاتورة</small>
       </div>
 
       ${
@@ -297,6 +323,27 @@ export async function generateSaleInvoice(invoice: InvoiceData, db: SQLiteDataba
           margin-right: auto;
           width: 48%;
           font-size: 9px;
+        }
+
+        .invoice-qr {
+          position: absolute;
+          right: 12mm;
+          bottom: 9mm;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 2px;
+        }
+
+        .invoice-qr img {
+          width: 19mm;
+          height: 19mm;
+          object-fit: contain;
+        }
+
+        .invoice-qr small {
+          font-size: 7px;
+          color: #82766F;
         }
 
         .summary div {

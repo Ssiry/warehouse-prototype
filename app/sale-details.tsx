@@ -1,15 +1,17 @@
-
+import styles from "../src/styles/app-sale-details.styles";
 import { useCallback, useState } from "react";
 import {
     ActivityIndicator,
-    Alert,
     Pressable,
     ScrollView,
-    StyleSheet,
     Text,
     View,
 } from "react-native";
+import { Alert } from "../src/components/AppAlert";
+import { Header } from "../src/ui";
+import ScreenSkeleton from "../src/components/ScreenSkeleton";
 import { SafeAreaView } from "react-native-safe-area-context";
+import QRCode from "react-native-qrcode-svg";
 import { useSQLiteContext } from "expo-sqlite";
 import { useFocusEffect, useLocalSearchParams, router } from "expo-router";
 import {
@@ -27,7 +29,9 @@ import {
     type SaleInvoiceRecord,
 } from "../src/db/repository";
 import { generateSaleInvoice } from "../src/utils/invoicePdf";
-import { colors, fonts, spacing, radius, typography } from "../src/theme";
+import { invoiceQrValue } from "../src/utils/qrCodes";
+import { goBackOrReplace } from "../src/utils/navigation";
+import { colors } from "../src/theme";
 
 function formatMoney(value: number) {
     return `${Number(value || 0).toLocaleString("en-US", {
@@ -125,22 +129,19 @@ export default function SaleDetailsScreen() {
 
     if (loading) {
         return (
-            <SafeAreaView style={styles.container} edges={["top"]}>
-                <View style={styles.center}>
-                    <ActivityIndicator size="large" color={colors.primary} />
-                    <Text style={styles.mutedText}>جاري تحميل الفاتورة...</Text>
-                </View>
+            <SafeAreaView style={styles.container} edges={["top", "bottom"]}>
+                <ScreenSkeleton variant="detail" />
             </SafeAreaView>
         );
     }
 
     if (!sale) {
         return (
-            <SafeAreaView style={styles.container} edges={["top"]}>
+            <SafeAreaView style={styles.container} edges={["top", "bottom"]}>
                 <View style={styles.center}>
                     <FileText size={44} color={colors.muted} />
                     <Text style={styles.emptyTitle}>الفاتورة غير موجودة</Text>
-                    <Pressable style={styles.backButton} onPress={() => router.back()}>
+                    <Pressable style={styles.backButton} onPress={() => goBackOrReplace("/(tabs)/sales")}>
                         <Text style={styles.backButtonText}>العودة للمبيعات</Text>
                     </Pressable>
                 </View>
@@ -149,20 +150,24 @@ export default function SaleDetailsScreen() {
     }
 
     return (
-        <SafeAreaView style={styles.container} edges={["top"]}>
-            <View style={styles.header}>
-                <Pressable onPress={() => router.back()} style={styles.iconButton}>
-                    <ArrowRight size={22} color={colors.dark} />
-                </Pressable>
-
-                <View style={styles.headerText}>
-                    <Text style={styles.title}>تفاصيل الفاتورة</Text>
-                    <Text style={styles.subtitle}>{sale.invoice_number}</Text>
-                </View>
-
-                <View style={styles.headerIcon}>
-                    <FileText size={23} color={colors.primary} />
-                </View>
+        <SafeAreaView style={styles.container} edges={["top", "bottom"]}>
+            <View style={styles.pageHeader}>
+                <Header
+                    eyebrow="سجل المبيعات"
+                    title="تفاصيل الفاتورة"
+                    subtitle={sale.invoice_number}
+                    icon={<FileText size={23} color={colors.primary} />}
+                    accessory={
+                        <Pressable
+                            onPress={() => goBackOrReplace("/(tabs)/sales")}
+                            style={styles.iconButton}
+                            accessibilityRole="button"
+                            accessibilityLabel="العودة للمبيعات"
+                        >
+                            <ArrowRight size={22} color={colors.dark} />
+                        </Pressable>
+                    }
+                />
             </View>
 
             <ScrollView
@@ -179,6 +184,12 @@ export default function SaleDetailsScreen() {
                             <Text style={styles.infoValue}>
                                 {sale.customer_name || "عميل نقدي"}
                             </Text>
+                            {!!sale.customer_phone && (
+                                <Text style={styles.infoValue}>{sale.customer_phone}</Text>
+                            )}
+                            {!!sale.customer_address && (
+                                <Text style={styles.infoValue}>{sale.customer_address}</Text>
+                            )}
                         </View>
                     </View>
 
@@ -195,6 +206,22 @@ export default function SaleDetailsScreen() {
                             </Text>
                         </View>
                     </View>
+                </View>
+
+                <View style={styles.qrCard}>
+                    <View style={styles.qrInfo}>
+                        <Text style={styles.qrTitle}>رمز الفاتورة</Text>
+                        <Text style={styles.invoiceQrText}>
+                            امسح الرمز لفتح تفاصيل هذه الفاتورة
+                        </Text>
+                    </View>
+                    <QRCode
+                        value={invoiceQrValue(sale.id)}
+                        size={88}
+                        color="#111827"
+                        backgroundColor="#FFFFFF"
+                        quietZone={6}
+                    />
                 </View>
 
                 <View style={styles.sectionHeader}>
@@ -214,7 +241,7 @@ export default function SaleDetailsScreen() {
                             </View>
 
                             <View style={styles.productInfo}>
-                                <Text style={styles.productName}>
+                                <Text style={styles.productName} numberOfLines={2}>
                                     {item.product_name}
                                 </Text>
                                 {!!item.sku && (
@@ -303,7 +330,7 @@ export default function SaleDetailsScreen() {
                     {deleting ? (
                         <ActivityIndicator color={colors.white} />
                     ) : (
-                        <Trash2 size={20} color={colors.white} />
+                        <Trash2 size={19} color={colors.danger} />
                     )}
                     <Text style={styles.deleteButtonText}>
                         {deleting ? "جاري حذف الفاتورة..." : "حذف الفاتورة وإرجاع المخزون"}
@@ -314,305 +341,4 @@ export default function SaleDetailsScreen() {
     );
 }
 
-const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-        backgroundColor: colors.background,
-    },
-    header: {
-        paddingHorizontal: spacing.screen,
-        paddingVertical: spacing.lg,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: spacing.md,
-    },
-    iconButton: {
-        width: 42,
-        height: 42,
-        borderRadius: radius.md,
-        backgroundColor: colors.surface,
-        alignItems: "center",
-        justifyContent: "center",
-        borderWidth: 1,
-        borderColor: colors.border,
-    },
-    headerText: {
-        flex: 1,
-        alignItems: "flex-end",
-    },
-    title: {
-        fontFamily: fonts.heading,
-        fontSize: typography.title,
-        color: colors.dark,
-    },
-    subtitle: {
-        fontFamily: fonts.body,
-        fontSize: typography.small,
-        color: colors.muted,
-        marginTop: 2,
-    },
-    headerIcon: {
-        width: 44,
-        height: 44,
-        borderRadius: radius.md,
-        backgroundColor: colors.orangeSoft,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    content: {
-        paddingHorizontal: spacing.screen,
-        paddingBottom: 40,
-        gap: spacing.md,
-    },
-    infoCard: {
-        backgroundColor: colors.surface,
-        borderRadius: radius.lg,
-        padding: spacing.lg,
-        borderWidth: 1,
-        borderColor: colors.border,
-    },
-    infoRow: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: spacing.md,
-    },
-    infoIcon: {
-        width: 40,
-        height: 40,
-        borderRadius: radius.md,
-        backgroundColor: colors.orangeSoft,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    infoText: {
-        flex: 1,
-        alignItems: "flex-end",
-    },
-    infoLabel: {
-        fontFamily: fonts.body,
-        fontSize: typography.caption,
-        color: colors.muted,
-    },
-    infoValue: {
-        fontFamily: fonts.heading,
-        fontSize: typography.subtitle,
-        color: colors.dark,
-        marginTop: 3,
-    },
-    infoDivider: {
-        height: 1,
-        backgroundColor: colors.border,
-        marginVertical: spacing.md,
-    },
-    sectionHeader: {
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "flex-end",
-        gap: spacing.sm,
-        marginTop: spacing.sm,
-    },
-    sectionTitle: {
-        fontFamily: fonts.heading,
-        fontSize: typography.subtitle,
-        color: colors.dark,
-    },
-    productCount: {
-        minWidth: 25,
-        height: 25,
-        paddingHorizontal: 6,
-        borderRadius: radius.full,
-        backgroundColor: colors.orangeSoft,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    productCountText: {
-        fontFamily: fonts.body,
-        fontSize: typography.small,
-        color: colors.primary,
-    },
-    productCard: {
-        backgroundColor: colors.surface,
-        borderRadius: radius.lg,
-        padding: spacing.lg,
-        borderWidth: 1,
-        borderColor: colors.border,
-    },
-    productTop: {
-        flexDirection: "row",
-        alignItems: "center",
-        gap: spacing.sm,
-    },
-    productIcon: {
-        width: 40,
-        height: 40,
-        borderRadius: radius.md,
-        backgroundColor: colors.orangeSoft,
-        alignItems: "center",
-        justifyContent: "center",
-    },
-    productInfo: {
-        flex: 1,
-        alignItems: "flex-end",
-    },
-    productName: {
-        fontFamily: fonts.heading,
-        fontSize: typography.body,
-        color: colors.dark,
-        textAlign: "right",
-    },
-    productMeta: {
-        fontFamily: fonts.english,
-        fontSize: typography.caption,
-        color: colors.muted,
-        marginTop: 3,
-    },
-    lineTotal: {
-        fontFamily: fonts.heading,
-        fontSize: typography.body,
-        color: colors.primary,
-    },
-    productBottom: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        flexWrap: "wrap",
-        gap: spacing.sm,
-        borderTopWidth: 1,
-        borderTopColor: colors.border,
-        marginTop: spacing.md,
-        paddingTop: spacing.md,
-    },
-    productDetail: {
-        fontFamily: fonts.body,
-        fontSize: typography.caption,
-        color: colors.muted,
-    },
-    summaryCard: {
-        backgroundColor: colors.surface,
-        borderRadius: radius.lg,
-        padding: spacing.lg,
-        borderWidth: 1,
-        borderColor: colors.border,
-        gap: spacing.md,
-    },
-    summaryRow: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
-    },
-    summaryLabel: {
-        fontFamily: fonts.body,
-        fontSize: typography.body,
-        color: colors.muted,
-    },
-    summaryValue: {
-        fontFamily: fonts.body,
-        fontSize: typography.body,
-        color: colors.dark,
-    },
-    discountValue: {
-        fontFamily: fonts.body,
-        fontSize: typography.body,
-        color: colors.success,
-    },
-    summaryDivider: {
-        height: 1,
-        backgroundColor: colors.border,
-    },
-    totalRow: {
-        flexDirection: "row",
-        justifyContent: "space-between",
-        alignItems: "center",
-    },
-    totalLabel: {
-        fontFamily: fonts.heading,
-        fontSize: typography.subtitle,
-        color: colors.dark,
-    },
-    grandTotal: {
-        fontFamily: fonts.heading,
-        fontSize: typography.heading,
-        color: colors.primary,
-    },
-    noteCard: {
-        backgroundColor: colors.surfaceAlt,
-        borderRadius: radius.md,
-        padding: spacing.lg,
-        gap: spacing.xs,
-    },
-    noteTitle: {
-        fontFamily: fonts.heading,
-        fontSize: typography.body,
-        color: colors.dark,
-        textAlign: "right",
-    },
-    noteText: {
-        fontFamily: fonts.body,
-        fontSize: typography.body,
-        color: colors.muted,
-        textAlign: "right",
-    },
-    shareButton: {
-        height: 54,
-        borderRadius: radius.md,
-        backgroundColor: colors.primary,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: spacing.sm,
-        marginTop: spacing.sm,
-    },
-    disabledButton: {
-        opacity: 0.7,
-    },
-    deleteButton: {
-        height: 54,
-        borderRadius: radius.md,
-        backgroundColor: "#B42318",
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: spacing.sm,
-        marginTop: spacing.xs,
-    },
-    deleteButtonText: {
-        fontFamily: fonts.heading,
-        fontSize: typography.body,
-        color: colors.white,
-    },
-    shareButtonText: {
-        fontFamily: fonts.heading,
-        fontSize: typography.body,
-        color: colors.white,
-    },
-    center: {
-        flex: 1,
-        alignItems: "center",
-        justifyContent: "center",
-        padding: spacing.xxl,
-    },
-    mutedText: {
-        fontFamily: fonts.body,
-        fontSize: typography.body,
-        color: colors.muted,
-        marginTop: spacing.md,
-    },
-    emptyTitle: {
-        fontFamily: fonts.heading,
-        fontSize: typography.heading,
-        color: colors.dark,
-        marginTop: spacing.md,
-    },
-    backButton: {
-        backgroundColor: colors.primary,
-        paddingHorizontal: spacing.xl,
-        paddingVertical: spacing.md,
-        borderRadius: radius.md,
-        marginTop: spacing.lg,
-    },
-    backButtonText: {
-        fontFamily: fonts.heading,
-        color: colors.white,
-        fontSize: typography.body,
-    },
-});
 

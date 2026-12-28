@@ -1,0 +1,77 @@
+import { StyleSheet } from "react-native";
+import { colors, fonts, layout, radius, spacing, typography } from "../theme";
+
+export default StyleSheet.create({
+  fab: {
+    position: "absolute",
+    right: spacing.lg,
+    width: 58,
+    height: 58,
+    borderRadius: radius.full,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 8,
+    shadowColor: colors.black,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.24,
+    shadowRadius: 7,
+    zIndex: 20,
+  },
+  sheet: {
+    paddingHorizontal: spacing.screen,
+    paddingTop: spacing.lg,
+    gap: spacing.sm,
+  },
+  sheetHeader: {
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: spacing.sm,
+  },
+  sheetTitle: {
+    color: colors.dark,
+    fontFamily: fonts.heading,
+    fontSize: typography.heading,
+  },
+  closeButton: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.full,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  action: {
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    gap: spacing.md,
+    padding: spacing.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.lg,
+  },
+  actionIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.md,
+    backgroundColor: colors.tealSoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  actionText: { flex: 1, alignItems: "flex-end" },
+  actionTitle: {
+    color: colors.dark,
+    fontFamily: fonts.heading,
+    fontSize: typography.body,
+  },
+  actionSubtitle: {
+    color: colors.muted,
+    fontFamily: fonts.body,
+    fontSize: typography.small,
+    marginTop: 3,
+    textAlign: "right",
+  },
+  pressed: { opacity: 0.8 },
+});

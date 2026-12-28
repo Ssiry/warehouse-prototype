@@ -1,5 +1,5 @@
-import * as React from "react";
 import Svg, { Rect, Path, Use, Mask, Defs } from "react-native-svg";
+const scale = (value) => value;
 const SVGComponent = (props) => (
     <Svg
         width={scale(198)}
