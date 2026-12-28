@@ -42,9 +42,9 @@ export default StyleSheet.create({
     marginBottom: spacing.lg,
   },
   summaryHeading: {
-    flexDirection: "row",
+    flexDirection: "row-reverse",
     alignItems: "center",
-    justifyContent: "flex-end",
+    justifyContent: "flex-start",
     gap: spacing.md,
   },
   summaryIcon: {
@@ -59,9 +59,10 @@ export default StyleSheet.create({
     color: colors.dark,
     fontFamily: fonts.heading,
     fontSize: typography.subtitle,
+    textAlign: "end"
   },
   summaryStats: {
-    flexDirection: "row",
+    flexDirection: "row-reverse",
     alignItems: "center",
     marginTop: spacing.xl,
   },
@@ -124,13 +125,13 @@ export default StyleSheet.create({
   },
 
   filterHeading: {
-    flexDirection: "row",
+    flexDirection: "row-reverse",
     alignItems: "center",
     justifyContent: "space-between",
     marginBottom: spacing.md,
   },
   filterTitleContainer: {
-    flexDirection: "row",
+    flexDirection: "row-reverse",
     alignItems: "center",
     gap: spacing.sm,
   },
@@ -145,7 +146,10 @@ export default StyleSheet.create({
     fontSize: typography.small,
   },
   filters: {
-    flexDirection: "row",
+    width: "100%",
+    flexDirection: "row-reverse",
+    alignItems: "center",
+    justifyContent: "flex-start",
     gap: spacing.sm,
     paddingBottom: spacing.xl,
   },

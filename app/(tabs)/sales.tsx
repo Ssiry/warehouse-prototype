@@ -183,8 +183,8 @@ export default function SalesScreen() {
             </View>
 
             <View style={styles.sectionHeader}>
-                <Text style={styles.sectionTitle}>قائمة الفواتير</Text>
                 <Text style={styles.countText}>{sales.length} فاتورة</Text>
+                <Text style={styles.sectionTitle}>قائمة الفواتير</Text>
             </View>
 
             <FlatList

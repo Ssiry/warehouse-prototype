@@ -284,6 +284,7 @@ export default function MovementsScreen() {
         ListHeaderComponent={
           <View>
             <View style={styles.summaryCard}>
+
               <View style={styles.summaryHeading}>
                 <View style={styles.summaryIcon}>
                   <ClipboardList color={colors.teal} size={20} />

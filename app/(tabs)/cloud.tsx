@@ -2,7 +2,7 @@ import styles from "../../src/styles/app-tabs-cloud.styles";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator, Linking, Pressable, ScrollView,
-  StyleSheet, Text, View,
+  Text, View,
 } from "react-native";
 import { Alert } from "../../src/components/AppAlert";
 import { Header } from "../../src/ui";
@@ -10,7 +10,7 @@ import Constants from "expo-constants";
 import * as WebBrowser from "expo-web-browser";
 import { useIdTokenAuthRequest } from "expo-auth-session/providers/google";
 import { Cloud, CloudUpload, FileSpreadsheet, RefreshCw, ShieldCheck } from "lucide-react-native";
-import { colors, fonts } from "../../src/theme";
+import { colors } from "../../src/theme";
 import { useGoogleSync } from "../../src/sync/GoogleSyncProvider";
 
 WebBrowser.maybeCompleteAuthSession();

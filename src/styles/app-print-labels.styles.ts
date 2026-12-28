@@ -9,6 +9,7 @@ export default StyleSheet.create({
     },
     container: {
         flex: 1,
+        padding: spacing.xl
     },
     header: {
         flexDirection: "row-reverse",

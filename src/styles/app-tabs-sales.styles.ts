@@ -5,6 +5,7 @@ export default StyleSheet.create({
     container: {
         flex: 1,
         backgroundColor: colors.background,
+        padding: spacing.md
     },
     pageHeader: {
         paddingHorizontal: spacing.screen,
@@ -31,7 +32,8 @@ export default StyleSheet.create({
         height: "100%",
     },
     sectionHeader: {
-        paddingHorizontal: spacing.screen,
+        paddingHorizontal: spacing.xxl,
+        paddingVertical: spacing.md,
         marginBottom: spacing.sm,
         marginTop: spacing.xs,
         flexDirection: "row",

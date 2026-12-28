@@ -2,39 +2,30 @@ import { StyleSheet } from "react-native";
 import { colors, fonts, layout, radius, spacing, typography } from "../theme";
 
 export default StyleSheet.create({
+
+    content: {
+        paddingHorizontal: spacing.screen,
+        paddingTop: spacing.lg,
+        paddingBottom: spacing.xxxl,
+    },
     page: { flex: 1, backgroundColor: colors.background },
-    header: {
-        paddingHorizontal: spacing.lg,
-        paddingVertical: spacing.md,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: spacing.md,
-        borderBottomWidth: 1,
-        borderBottomColor: colors.border,
-        backgroundColor: colors.surface,
+    safe: {
+        flex: 1,
+        backgroundColor: colors.background,
+        padding: spacing.xl
     },
-    close: {
-        width: 40,
-        height: 40,
-        borderRadius: radius.md,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: colors.surfaceAlt,
-    },
-    headerText: { flex: 1, alignItems: "flex-end" },
-    title: {
-        color: colors.dark,
-        fontFamily: fonts.heading,
-        fontSize: typography.heading,
-    },
+
+
+
     subtitle: {
         color: colors.muted,
         fontFamily: fonts.body,
         fontSize: typography.small,
         marginTop: 3,
     },
-    content: { padding: spacing.lg, paddingBottom: 40, gap: spacing.md },
-    empty: { alignItems: "center", paddingVertical: 70, gap: spacing.md },
+    empty: {
+        alignItems: "center", paddingVertical: 70, gap: spacing.md
+    },
     emptyTitle: {
         color: colors.dark,
         fontFamily: fonts.heading,

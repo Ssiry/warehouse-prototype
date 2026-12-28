@@ -13,6 +13,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import {
+  ArrowLeftRight,
   Cloud,
   Truck,
 } from "lucide-react-native";
@@ -112,12 +113,26 @@ export default function SettingsScreen() {
             }
           />
 
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>متابعة المخزون </Text>
+          </View>
+
+          <Pressable
+            style={styles.settingRow}
+            onPress={() => router.push("/(tabs)/movements")}
+          >
+            <View style={styles.settingIcon}>
+              <ArrowLeftRight size={21} color={colors.primary} />
+            </View>
+            <View style={styles.settingText}>
+              <Text style={styles.settingTitle}> حركةالمخزون</Text>
+              <Text style={styles.settingSubtitle}>متابعة حركات البيع و التوريد  بالمخزن</Text>
+            </View>
+          </Pressable>
 
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>الموردون</Text>
           </View>
-
-
 
           <Pressable
             style={styles.settingRow}
@@ -131,6 +146,8 @@ export default function SettingsScreen() {
               <Text style={styles.settingSubtitle}>ادارة بيانات الموردين ( الاسم، العنوان، الهاتف ) </Text>
             </View>
           </Pressable>
+
+
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>المزامنة بالانترنت</Text>
           </View>

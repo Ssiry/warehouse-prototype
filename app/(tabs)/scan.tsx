@@ -684,7 +684,9 @@ export default function ScanScreen() {
                         ? "عرض المنتج وإتمام البيع"
                         : "امسح رمز QR لعرض المنتج"
                 }
-                icon={<ScanLine color={colors.primary} size={23} />}
+                icon={
+                    <ScanLine color={colors.primary} size={23} />
+                }
                 accessory={
                     <Pressable
                         style={styles.backButton}

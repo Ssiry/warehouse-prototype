@@ -5,6 +5,7 @@ export default StyleSheet.create({
     safeArea: {
         flex: 1,
         backgroundColor: colors.background,
+        padding: spacing.xl
     },
     container: {
         flex: 1,
