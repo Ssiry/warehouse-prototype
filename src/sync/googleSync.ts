@@ -58,7 +58,7 @@ async function saveCursor(db: SQLiteDatabase, cursor: number) {
 async function callCloud<T>(idToken: string, action: string, values: Record<string, unknown> = {}): Promise<T> {
   const response = await fetch(endpoint(), {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
     body: JSON.stringify({ action, ...(idToken.startsWith("fls.") ? { sessionToken: idToken } : { idToken }), ...values }),
   });
   const body = await response.json() as { ok?: boolean; result?: T; error?: string };
