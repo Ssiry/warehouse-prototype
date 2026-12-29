@@ -67,7 +67,9 @@ function createPrintHtml(
         <img src="data:image/png;base64,${qrData}" />
         <div class="sku">${escapeHtml(product.sku || "بدون SKU")}</div>
         <div class="name">${escapeHtml(product.name)}</div>
-        <div class="price">${salePrice} ج.م</div>
+
+        <div class="price">${salePrice}        <span>ج.م<span>
+</div>
       </div>
     `);
 
@@ -134,7 +136,7 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.35mm;
+  gap: 1.0mm;
   padding: 0.7mm;
   overflow: hidden;
   text-align: center;
@@ -176,6 +178,11 @@ body {
 .price {
   font-size: 7pt;
   font-weight: 900;
+ display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: center;
+  gap: 1.0mm;
 }
 
         </style>
@@ -439,7 +446,7 @@ export default function PrintLabelsScreen() {
                                     {selected.sku || "بدون SKU"}
                                 </Text>
                                 <Text style={styles.previewPrice}>
-                                    {Number(selected.selling_price || 0).toFixed(2)} ج.م
+                                    {Number(selected.selling_price || 0).toFixed(2)}ج.م
                                 </Text>
                             </View>
                             <View style={styles.qrPreview}>

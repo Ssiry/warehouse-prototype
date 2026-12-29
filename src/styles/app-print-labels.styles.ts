@@ -218,6 +218,7 @@ export default StyleSheet.create({
         fontSize: 18,
         fontWeight: "800",
         backgroundColor: colors.background,
+        textAlign: "center"
     },
     hint: {
         color: colors.muted,
