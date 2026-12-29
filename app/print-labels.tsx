@@ -63,6 +63,7 @@ function createPrintHtml(
         <div class="brand">FLASH LIGHT</div>
         <img src="data:image/png;base64,${qrData}" />
         <div class="sku">${escapeHtml(product.sku || "بدون SKU")}</div>
+        <div class="mark">MARK:-</div>
         <div class="name">${escapeHtml(product.name)}</div>
         <div class="price">${salePrice} ج.م</div>
       </div>
@@ -154,6 +155,13 @@ body {
   font-size: 5.5pt;
   font-weight: bold;
   overflow-wrap: anywhere;
+}
+
+.mark {
+  font-size: 5pt;
+  font-weight: bold;
+  align-self: flex-start;
+  margin-left: 1mm;
 }
 
 .name {
