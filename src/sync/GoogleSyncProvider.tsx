@@ -9,6 +9,30 @@ import { syncWarehouseWithGoogle } from "./googleSync";
 
 const TOKEN_KEY = "flashlight_google_id_token";
 
+// SecureStore is native-only. Web uses localStorage for local development.
+async function readStoredToken() {
+  if (Platform.OS === "web") {
+    return typeof window !== "undefined" ? window.localStorage.getItem(TOKEN_KEY) : null;
+  }
+  return readStoredToken();
+}
+
+async function writeStoredToken(token: string) {
+  if (Platform.OS === "web") {
+    if (typeof window !== "undefined") window.localStorage.setItem(TOKEN_KEY, token);
+    return;
+  }
+  await writeStoredToken(token);
+}
+
+async function removeStoredToken() {
+  if (Platform.OS === "web") {
+    if (typeof window !== "undefined") window.localStorage.removeItem(TOKEN_KEY);
+    return;
+  }
+  await removeStoredToken();
+}
+
 type SyncResult = {
   uploaded: number;
   downloaded: number;
@@ -39,7 +63,7 @@ export function GoogleSyncProvider({ children }: { children: React.ReactNode }) 
   const running = useRef(false);
 
   useEffect(() => {
-    SecureStore.getItemAsync(TOKEN_KEY).then((token) => {
+    readStoredToken().then((token) => {
       if (token) setTokenState(token);
     }).catch(() => undefined);
 
@@ -54,13 +78,13 @@ export function GoogleSyncProvider({ children }: { children: React.ReactNode }) 
   }, []);
 
   const setIdToken = useCallback(async (token: string) => {
-    await SecureStore.setItemAsync(TOKEN_KEY, token);
+    await writeStoredToken(token);
     setTokenState(token);
     setError("");
   }, []);
 
   const clearIdToken = useCallback(async () => {
-    await SecureStore.deleteItemAsync(TOKEN_KEY);
+    await removeStoredToken();
     setTokenState("");
   }, []);
 
@@ -72,7 +96,7 @@ export function GoogleSyncProvider({ children }: { children: React.ReactNode }) 
     try {
       const result = await syncWarehouseWithGoogle(db, idToken);
       if (result.sessionToken && result.sessionToken !== idToken) {
-        await SecureStore.setItemAsync(TOKEN_KEY, result.sessionToken);
+        await writeStoredToken(result.sessionToken);
         setTokenState(result.sessionToken);
       }
       setLastResult(result);
@@ -81,7 +105,7 @@ export function GoogleSyncProvider({ children }: { children: React.ReactNode }) 
       const message = cause instanceof Error ? cause.message : "حدث خطأ أثناء المزامنة.";
       setError(message);
       if (/expired|invalid|sign-in|token/i.test(message)) {
-        const storedToken = await SecureStore.getItemAsync(TOKEN_KEY);
+        const storedToken = await readStoredToken();
         if (storedToken && storedToken !== idToken && storedToken.startsWith("fls.")) {
           setTokenState(storedToken);
         } else {
