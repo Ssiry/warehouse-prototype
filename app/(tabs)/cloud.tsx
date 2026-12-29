@@ -109,6 +109,10 @@ export default function CloudSyncScreen() {
     }
   }, [lastResult, syncing, syncMode]);
 
+  useEffect(() => {
+    if (syncMode === "auto" && error) setMessage("تعذرت المزامنة التلقائية. " + error);
+  }, [error, syncMode]);
+
   const spreadsheetUrl = lastResult?.spreadsheetUrl || "";
 
   return (
