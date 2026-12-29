@@ -1,7 +1,7 @@
 import React, {
   createContext, useCallback, useContext, useEffect, useRef, useState,
 } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import NetInfo from "@react-native-community/netinfo";
 import * as SecureStore from "expo-secure-store";
 import { useSQLiteContext } from "expo-sqlite";
@@ -14,7 +14,7 @@ async function readStoredToken() {
   if (Platform.OS === "web") {
     return typeof window !== "undefined" ? window.localStorage.getItem(TOKEN_KEY) : null;
   }
-  return readStoredToken();
+  return SecureStore.getItemAsync(TOKEN_KEY);
 }
 
 async function writeStoredToken(token: string) {
@@ -22,7 +22,7 @@ async function writeStoredToken(token: string) {
     if (typeof window !== "undefined") window.localStorage.setItem(TOKEN_KEY, token);
     return;
   }
-  await writeStoredToken(token);
+  await SecureStore.setItemAsync(TOKEN_KEY, token);
 }
 
 async function removeStoredToken() {
@@ -30,7 +30,7 @@ async function removeStoredToken() {
     if (typeof window !== "undefined") window.localStorage.removeItem(TOKEN_KEY);
     return;
   }
-  await removeStoredToken();
+  await SecureStore.deleteItemAsync(TOKEN_KEY);
 }
 
 type SyncResult = {
