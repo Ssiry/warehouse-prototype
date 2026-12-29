@@ -240,6 +240,7 @@ export default function PrintLabelsScreen() {
     useEffect(() => {
         if (typeof params.barcode === "string" && params.barcode.trim()) {
             setQuery(params.barcode.trim());
+            setProductModalVisible(true);
         }
     }, [params.barcode]);
 
@@ -473,6 +474,20 @@ export default function PrintLabelsScreen() {
                                     textAlign="right"
                                     autoFocus
                                 />
+                                <Pressable
+                                    onPress={() => {
+                                        setProductModalVisible(false);
+                                        router.push({
+                                            pathname: "/(tabs)/scan",
+                                            params: { returnTo: "/print-labels", searchMode: "1" },
+                                        });
+                                    }}
+                                    hitSlop={8}
+                                    accessibilityRole="button"
+                                    accessibilityLabel="البحث بمسح QR أو باركود"
+                                >
+                                    <ScanLine size={20} color={colors.primary} />
+                                </Pressable>
                                 {!!query && (
                                     <Pressable onPress={() => setQuery("")} hitSlop={8}>
                                         <X size={18} color={colors.muted} />
@@ -620,11 +635,6 @@ export default function PrintLabelsScreen() {
                     </View>
                 )}
 
-                {!selected && (
-                    <View style={styles.footerHint}>
-                        <Text style={styles.hint}>اختر منتجاً للبدء بالطباعة</Text>
-                    </View>
-                )}
             </KeyboardAvoidingView>
         </SafeAreaView>
     );
