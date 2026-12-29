@@ -282,13 +282,16 @@ export default function PrintLabelsScreen() {
                     throw new Error("تعذر فتح نافذة الطباعة. اسمح بالنوافذ المنبثقة لهذا الموقع ثم حاول مرة أخرى.");
                 }
 
-                printWindow.onload = () => {
-                    printWindow.focus();
-                    printWindow.print();
-                };
                 printWindow.document.open();
                 printWindow.document.write(html);
                 printWindow.document.close();
+
+                // Wait for the generated label HTML and QR images to render
+                // before opening the browser's Save as PDF / print dialog.
+                window.setTimeout(() => {
+                    printWindow.focus();
+                    printWindow.print();
+                }, 700);
                 return;
             }
 
