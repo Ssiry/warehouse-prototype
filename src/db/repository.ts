@@ -489,7 +489,7 @@ export async function saveProduct(
           supplier_id,
           purchase_price, selling_price,
           unit, minimum_stock, is_active, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
         id,
         input.name.trim(),
         input.sku.trim() || null,
