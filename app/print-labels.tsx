@@ -63,7 +63,7 @@ function createPrintHtml(
         <div class="brand">FLASH LIGHT</div>
         <img src="data:image/png;base64,${qrData}" />
         <div class="sku">${escapeHtml(product.sku || "بدون SKU")}</div>
-        <div class="mark">MARK:-</div>
+        <div class="mark">MARK:- ${count}</div>
         <div class="name">${escapeHtml(product.name)}</div>
         <div class="price">${salePrice} ج.م</div>
       </div>
