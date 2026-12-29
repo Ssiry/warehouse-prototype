@@ -153,7 +153,10 @@ export default function QuickActions() {
         variant="sheet"
         contentStyle={[styles.sheet, { paddingBottom: insets.bottom + spacing.lg }]}
       >
-        <View>
+        <View style={{
+          flex: 1,
+          gap: 10
+        }}>
           <View style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>إجراءات سريعة</Text>
             <Pressable

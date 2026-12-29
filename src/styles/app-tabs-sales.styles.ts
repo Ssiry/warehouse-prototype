@@ -30,6 +30,7 @@ export default StyleSheet.create({
         fontFamily: fonts.body,
         fontSize: typography.body,
         height: "100%",
+        textAlign: "right"
     },
     sectionHeader: {
         paddingHorizontal: spacing.xxl,

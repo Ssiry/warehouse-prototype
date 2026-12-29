@@ -545,7 +545,7 @@ export default function ProductFormScreen() {
               </Text>
               <Pressable
                 style={styles.addSupplierButton}
-                onPress={() => router.push("/(tabs)/settings")}
+                onPress={() => router.push("/(tabs)/suppliers")}
               >
                 <Text style={styles.addSupplierText}>فتح إدارة الموردين</Text>
               </Pressable>

@@ -633,17 +633,27 @@ export default function ScanScreen() {
                     eyebrow="أدوات المستودع"
                     title="مسح رمز QR"
                     subtitle=""
-                    icon={<Camera color={colors.primary} size={23} />}
-                    accessory={
+                    icon={
                         <Pressable
                             style={styles.backButton}
                             onPress={() => goBackOrReplace("/(tabs)")}
                             accessibilityRole="button"
                             accessibilityLabel="العودة للرئيسية"
                         >
-                            <ArrowLeft color={colors.dark} size={22} />
+                            <ArrowLeft color={colors.primary} size={22} />
                         </Pressable>
+                        // <Camera color={colors.primary} size={23} />
                     }
+                // accessory={
+                //     <Pressable
+                //         style={styles.backButton}
+                //         onPress={() => goBackOrReplace("/(tabs)")}
+                //         accessibilityRole="button"
+                //         accessibilityLabel="العودة للرئيسية"
+                //     >
+                //         <ArrowLeft color={colors.dark} size={22} />
+                //     </Pressable>
+                // }
                 />
                 <View style={styles.container}>
                     <View style={styles.permissionCard}>

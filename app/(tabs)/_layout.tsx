@@ -17,6 +17,8 @@ import { View } from "react-native";
 import { useCartStore } from "../../src/store/cart";
 import styles from "../../src/styles/app-tabs-tabs-layout.styles";
 
+
+
 export default function TabLayout() {
   const cartCount = useCartStore((state) =>
     state.cart.reduce((sum, item) => sum + item.quantity, 0)

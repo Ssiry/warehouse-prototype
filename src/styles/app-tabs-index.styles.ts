@@ -310,7 +310,7 @@ export default StyleSheet.create({
   },
 
   sectionHeader: {
-    flexDirection: "row",
+    flexDirection: "row-reverse",
     alignItems: "center",
     justifyContent: "space-between",
     marginBottom: spacing.md,
@@ -319,7 +319,7 @@ export default StyleSheet.create({
     flex: 1,
   },
   viewAll: {
-    flexDirection: "row",
+    flexDirection: "row-reverse",
     alignItems: "center",
     gap: spacing.xs,
     marginBottom: spacing.md,
