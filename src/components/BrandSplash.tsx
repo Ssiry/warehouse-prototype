@@ -1,7 +1,7 @@
 import styles from "../styles/src-components-BrandSplash.styles";
 import { StyleSheet, Text, View } from "react-native";
-import Logo from "../../assets/Svg/Logo"
-import { colors, fonts, spacing, typography } from "../theme";
+import Logo from "../../assets/svg/Logo"
+// import { colors, fonts, spacing, typography } from "../theme";
 
 export default function BrandSplash() {
   return (

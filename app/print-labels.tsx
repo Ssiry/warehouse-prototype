@@ -18,17 +18,18 @@ import QRCode from "react-native-qrcode-svg";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as FileSystem from "expo-file-system/legacy";
-import { Printer, Search, Check, Package, ScanLine, Minus, Plus, X, ArrowRight } from "lucide-react-native";
+import { Printer, Search, Check, Package, ScanLine, Minus, Plus, X, ArrowRight, ArrowLeft } from "lucide-react-native";
 import {
     Product,
     listProducts,
     getStockByProduct,
     getProductPhotos,
 } from "../src/db/repository";
-import { colors } from "../src/theme";
+import { colors, spacing } from "../src/theme";
 import { Alert } from "../src/components/AppAlert";
 import { Header } from "../src/ui";
 import ScreenSkeleton from "../src/components/ScreenSkeleton";
+import { goBackOrReplace } from "../src/utils/navigation";
 
 type ProductWithStock = Product & { stock: number };
 
@@ -372,7 +373,12 @@ export default function PrintLabelsScreen() {
                     eyebrow="إدارة الملصقات"
                     title="طباعة الملصقات"
                     subtitle="اختر منتجاً وحدد عدد الملصقات المطلوبة"
-                    icon={<Printer size={23} color={colors.primary} />}
+                    icon={
+                        <Pressable
+                        >
+                            <ArrowLeft size={23} color={colors.primary} />
+                        </Pressable>
+                    }
                 />
 
                 <Pressable
@@ -442,9 +448,9 @@ export default function PrintLabelsScreen() {
                                 <Text style={styles.previewName} numberOfLines={2}>
                                     {selected.name}
                                 </Text>
-                                <Text style={styles.previewMeta}>
+                                {/* <Text style={styles.previewMeta}>
                                     {selected.sku || "بدون SKU"}
-                                </Text>
+                                </Text> */}
                                 <Text style={styles.previewPrice}>
                                     {Number(selected.selling_price || 0).toFixed(2)}ج.م
                                 </Text>
@@ -462,7 +468,7 @@ export default function PrintLabelsScreen() {
                                         }
                                     }}
                                 />
-                                <Text style={styles.qrCaption}>رمز المنتج</Text>
+                                <Text style={styles.qrCaption}>{selected.sku}</Text>
                             </View>
                         </View>
 
@@ -481,6 +487,7 @@ export default function PrintLabelsScreen() {
                                 <Minus size={18} color={colors.dark} />
                             </Pressable>
                             <TextInput
+
                                 value={quantity}
                                 onChangeText={value =>
                                     setQuantity(value.replace(/[^0-9]/g, ""))
@@ -501,13 +508,18 @@ export default function PrintLabelsScreen() {
                             </Pressable>
                         </View>
 
-                        <Text style={styles.hint}>
-                            {Number(quantity) > 0
-                                ? `سيتم إنشاء ${Math.ceil(Number(quantity) / LABELS_PER_PAGE)} صفحة A4`
-                                : "أدخل عدد الملصقات المطلوبة"}
-                            {"\n"}36 ملصقاً في صفحة A4 — تخطيط 6 × 6
-                        </Text>
+                        <View style={styles.hintContainer}>
 
+
+                            <Text style={styles.hint}>
+                                {Number(quantity) > 0
+                                    ? `سيتم إنشاء ${Math.ceil(Number(quantity) / LABELS_PER_PAGE)} صفحة A4`
+                                    : "أدخل عدد الملصقات المطلوبة"}
+                                {/* {"\t"} */}
+                            </Text>
+                            <Text style={styles.hint}>36 ملصقاً في صفحة A4 — تخطيط 6 × 6</Text>
+
+                        </View>
                         <Pressable
                             style={[
                                 styles.printButton,
@@ -525,128 +537,134 @@ export default function PrintLabelsScreen() {
                 )}
 
             </KeyboardAvoidingView>
-                <Modal
-                    visible={productModalVisible}
-                    transparent
-                    animationType="fade"
-                    onRequestClose={() => setProductModalVisible(false)}
-                    statusBarTranslucent
-                >
-                    <View style={{ flex: 1, width: "100%", justifyContent: "center", alignItems: "center", paddingHorizontal: 16, paddingVertical: 24, backgroundColor: "transparent" }}>
-                        <Pressable
-                            onPress={() => setProductModalVisible(false)}
-                            style={{
-                                position: "absolute", top: 0, right: 0, bottom: 0, left: 0,
-                                backgroundColor: "rgba(20, 15, 12, 0.58)",
-                                zIndex: 0,
-                            }}
-                            accessibilityRole="button"
-                            accessibilityLabel="إغلاق نافذة اختيار المنتج"
-                        />
-                        <View style={{
-                            width: "100%",
-                            maxWidth: 560,
-                            maxHeight: "88%",
-                            borderRadius: 20,
-                            padding: 16,
-                            backgroundColor: colors.surface,
-                            overflow: "hidden",
-                            zIndex: 1,
-                            elevation: 12,
-                        }}>
-                            <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
-                                <Text style={{ color: colors.text, fontSize: 17, fontWeight: "800" }}>اختيار المنتج</Text>
-                                <Pressable
-                                    onPress={() => setProductModalVisible(false)}
-                                    hitSlop={10}
-                                    style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" }}
-                                    accessibilityRole="button"
-                                    accessibilityLabel="رجوع وإغلاق"
-                                >
-                                    <ArrowRight size={20} color={colors.dark} />
-                                </Pressable>
-                            </View>
-
-                            <View style={[styles.search, { marginHorizontal: 0, marginTop: 0, marginBottom: 12 }]}>
-                                <Search size={18} color={colors.muted} />
-                                <TextInput
-                                    value={query}
-                                    onChangeText={setQuery}
-                                    placeholder="ابحث بالاسم أو SKU أو الباركود..."
-                                    placeholderTextColor={colors.muted}
-                                    style={styles.searchInput}
-                                    textAlign="right"
-                                    autoFocus
-                                />
-                                <Pressable
-                                    onPress={() => {
-                                        setProductModalVisible(false);
-                                        router.push({
-                                            pathname: "/(tabs)/scan",
-                                            params: { returnTo: "/print-labels", searchMode: "1" },
-                                        });
-                                    }}
-                                    hitSlop={8}
-                                    accessibilityRole="button"
-                                    accessibilityLabel="البحث بمسح QR أو باركود"
-                                >
-                                    <ScanLine size={20} color={colors.primary} />
-                                </Pressable>
-                                {!!query && (
-                                    <Pressable onPress={() => setQuery("")} hitSlop={8}>
-                                        <X size={18} color={colors.muted} />
-                                    </Pressable>
-                                )}
-                            </View>
-
-                            <FlatList
-                                data={products}
-                                keyExtractor={item => item.id}
-                                keyboardShouldPersistTaps="handled"
-                                showsVerticalScrollIndicator={false}
-                                contentContainerStyle={{ paddingBottom: 8 }}
-                                ListEmptyComponent={
-                                    <View style={styles.empty}>
-                                        <Package color={colors.muted} size={30} />
-                                        <Text style={styles.subtitle}>لا توجد منتجات</Text>
-                                    </View>
-                                }
-                                renderItem={({ item }) => {
-                                    const active = selected?.id === item.id;
-                                    const photo = getProductPhotos(item)[0];
-                                    return (
-                                        <Pressable
-                                            style={[
-                                                styles.product,
-                                                active && styles.selectedProduct,
-                                                { marginBottom: 8, padding: 10 },
-                                            ]}
-                                            onPress={() => chooseProduct(item)}
-                                        >
-                                            {photo ? (
-                                                <Image source={{ uri: photo }} style={{ width: 58, height: 58, borderRadius: 11, backgroundColor: colors.background }} resizeMode="cover" />
-                                            ) : (
-                                                <View style={{ width: 58, height: 58, borderRadius: 11, backgroundColor: colors.tealSoft, alignItems: "center", justifyContent: "center" }}>
-                                                    <Package size={25} color={colors.teal} />
-                                                </View>
-                                            )}
-                                            <View style={styles.productDetails}>
-                                                <Text style={styles.productName}>{item.name}</Text>
-                                                <Text style={styles.productSku}>
-                                                    {item.sku || "بدون SKU"} · {item.category || "بدون تصنيف"}
-                                                </Text>
-                                                <Text style={{ color: colors.teal, fontSize: 11, fontWeight: "700", marginTop: 4 }}>
-                                                    {Number(item.selling_price || 0).toFixed(2)} ج.م · المخزون {item.stock} {item.unit || ""}
-                                                </Text>
-                                            </View>
-                                            {active && <Check color={colors.teal} size={21} />}
-                                        </Pressable>
-                                    );
-                                }}
-                            />
+            <Modal
+                visible={productModalVisible}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setProductModalVisible(false)}
+                statusBarTranslucent
+                style={{ width: "100%", backgroundColor: "red" }}
+            >
+                <View style={{
+                    padding: spacing.xxxl,
+                    flex: 1, width: "100%", justifyContent: "center", alignItems: "center",
+                    paddingHorizontal: 16,
+                    paddingVertical: 24, backgroundColor: "transparent"
+                }}>
+                    <Pressable
+                        onPress={() => setProductModalVisible(false)}
+                        style={{
+                            position: "absolute", top: 0, right: 0, bottom: 0, left: 0,
+                            backgroundColor: "rgba(20, 15, 12, 0.58)",
+                            zIndex: 0,
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel="إغلاق نافذة اختيار المنتج"
+                    />
+                    <View style={{
+                        width: "100%",
+                        maxWidth: 560,
+                        maxHeight: "88%",
+                        borderRadius: 20,
+                        padding: 16,
+                        backgroundColor: colors.surface,
+                        overflow: "hidden",
+                        zIndex: 1,
+                        elevation: 12,
+                    }}>
+                        <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
+                            <Text style={{ color: colors.text, fontSize: 17, fontWeight: "800" }}>اختيار المنتج</Text>
+                            <Pressable
+                                onPress={() => setProductModalVisible(false)}
+                                hitSlop={10}
+                                style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" }}
+                                accessibilityRole="button"
+                                accessibilityLabel="رجوع وإغلاق"
+                            >
+                                <ArrowRight size={20} color={colors.dark} />
+                            </Pressable>
                         </View>
+
+                        <View style={[styles.search, { marginHorizontal: 0, marginTop: 0, marginBottom: 12 }]}>
+                            <Search size={18} color={colors.muted} />
+                            <TextInput
+                                value={query}
+                                onChangeText={setQuery}
+                                placeholder="ابحث بالاسم أو SKU أو الباركود..."
+                                placeholderTextColor={colors.muted}
+                                style={styles.searchInput}
+                                textAlign="right"
+                                autoFocus
+                            />
+                            <Pressable
+                                onPress={() => {
+                                    setProductModalVisible(false);
+                                    router.push({
+                                        pathname: "/(tabs)/scan",
+                                        params: { returnTo: "/print-labels", searchMode: "1" },
+                                    });
+                                }}
+                                hitSlop={8}
+                                accessibilityRole="button"
+                                accessibilityLabel="البحث بمسح QR أو باركود"
+                            >
+                                <ScanLine size={20} color={colors.primary} />
+                            </Pressable>
+                            {!!query && (
+                                <Pressable onPress={() => setQuery("")} hitSlop={8}>
+                                    <X size={18} color={colors.muted} />
+                                </Pressable>
+                            )}
+                        </View>
+
+                        <FlatList
+                            data={products}
+                            keyExtractor={item => item.id}
+                            keyboardShouldPersistTaps="handled"
+                            showsVerticalScrollIndicator={false}
+                            contentContainerStyle={{ paddingBottom: 8 }}
+                            ListEmptyComponent={
+                                <View style={styles.empty}>
+                                    <Package color={colors.muted} size={30} />
+                                    <Text style={styles.subtitle}>لا توجد منتجات</Text>
+                                </View>
+                            }
+                            renderItem={({ item }) => {
+                                const active = selected?.id === item.id;
+                                const photo = getProductPhotos(item)[0];
+                                return (
+                                    <Pressable
+                                        style={[
+                                            styles.product,
+                                            active && styles.selectedProduct,
+                                            { marginBottom: 8, padding: 10 },
+                                        ]}
+                                        onPress={() => chooseProduct(item)}
+                                    >
+                                        {photo ? (
+                                            <Image source={{ uri: photo }} style={{ width: 58, height: 58, borderRadius: 11, backgroundColor: colors.background }} resizeMode="cover" />
+                                        ) : (
+                                            <View style={{ width: 58, height: 58, borderRadius: 11, backgroundColor: colors.tealSoft, alignItems: "center", justifyContent: "center" }}>
+                                                <Package size={25} color={colors.teal} />
+                                            </View>
+                                        )}
+                                        <View style={styles.productDetails}>
+                                            <Text style={styles.productName}>{item.name}</Text>
+                                            <Text style={styles.productSku}>
+                                                {item.sku || "بدون SKU"} · {item.category || "بدون تصنيف"}
+                                            </Text>
+                                            <Text style={{ color: colors.teal, fontSize: 11, fontWeight: "700", marginTop: 4 }}>
+                                                {Number(item.selling_price || 0).toFixed(2)} ج.م · المخزون {item.stock} {item.unit || ""}
+                                            </Text>
+                                        </View>
+                                        {active && <Check color={colors.teal} size={21} />}
+                                    </Pressable>
+                                );
+                            }}
+                        />
                     </View>
-                </Modal>
+                </View>
+            </Modal>
         </SafeAreaView>
     );
 }

@@ -433,6 +433,7 @@ export default StyleSheet.create({
     color: colors.dark,
     fontFamily: fonts.english,
     fontSize: typography.title,
+    textAlign: "center"
   },
   pressed: {
     opacity: 0.7,

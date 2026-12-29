@@ -9,14 +9,15 @@ export default StyleSheet.create({
     },
     container: {
         flex: 1,
-        padding: spacing.xl
+        paddingTop: spacing.xl,
+        paddingHorizontal: spacing.md
+
     },
     header: {
         flexDirection: "row-reverse",
         alignItems: "center",
         gap: 12,
-        paddingHorizontal: 20,
-        paddingTop: 15,
+        paddingTop: 20,
         paddingBottom: 10,
     },
     headerText: {
@@ -79,8 +80,11 @@ export default StyleSheet.create({
         textAlign: "right",
     },
     quantityControls: {
+        width: "100%",
+        alignContent: "center",
         flexDirection: "row",
         alignItems: "center",
+        justifyContent: "center",
         gap: 9,
         marginTop: 6,
     },
@@ -93,6 +97,15 @@ export default StyleSheet.create({
         backgroundColor: colors.background,
         alignItems: "center",
         justifyContent: "center",
+    },
+    hintContainer: {
+        width: "100%",
+        alignContent: "center",
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 9,
+        marginTop: 6,
     },
     list: {
         paddingHorizontal: 20,
@@ -142,11 +155,17 @@ export default StyleSheet.create({
         fontSize: 9,
     },
     bottomPanel: {
+
         padding: 16,
+        paddingBottom: spacing.xl,
         paddingHorizontal: 20,
         backgroundColor: colors.surface,
+        borderTopRightRadius: spacing.md,
         borderTopWidth: 1,
-        borderTopColor: colors.border,
+        borderRightWidth: 0.5,
+        borderLeftWidth: 0.5,
+        borderTopLeftRadius: spacing.md,
+        borderColor: colors.border,
     },
     labelPreview: {
         flexDirection: "row-reverse",
@@ -192,6 +211,7 @@ export default StyleSheet.create({
     },
     sectionTitle: {
         color: colors.text,
+        fontFamily: fonts.heading,
         fontWeight: "800",
         textAlign: "right",
         fontSize: 14,
@@ -210,7 +230,6 @@ export default StyleSheet.create({
     },
     quantityInput: {
         height: 43,
-        marginTop: 6,
         borderRadius: 10,
         borderWidth: 1,
         borderColor: colors.border,
