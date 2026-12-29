@@ -1,7 +1,7 @@
 import React, {
   createContext, useCallback, useContext, useEffect, useRef, useState,
 } from "react";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import NetInfo from "@react-native-community/netinfo";
 import * as SecureStore from "expo-secure-store";
 import { useSQLiteContext } from "expo-sqlite";
@@ -49,6 +49,8 @@ type GoogleSyncContextValue = {
   online: boolean;
   lastResult: SyncResult | null;
   error: string;
+  syncMode: "manual" | "auto";
+  setSyncMode: (mode: "manual" | "auto") => Promise<void>;
 };
 
 const GoogleSyncContext = createContext<GoogleSyncContextValue | null>(null);
@@ -60,9 +62,13 @@ export function GoogleSyncProvider({ children }: { children: React.ReactNode }) 
   const [online, setOnline] = useState(false);
   const [lastResult, setLastResult] = useState<SyncResult | null>(null);
   const [error, setError] = useState("");
+  const [syncMode, setSyncModeState] = useState<"manual" | "auto">("manual");
   const running = useRef(false);
 
   useEffect(() => {
+    db.getFirstAsync<{ value: string }>("SELECT value FROM app_settings WHERE key = ?", "google_sync_mode").then((row) => {
+      if (row?.value === "auto" || row?.value === "manual") setSyncModeState(row.value);
+    }).catch(() => undefined);
     readStoredToken().then((token) => {
       if (token) setTokenState(token);
     }).catch(() => undefined);
@@ -87,6 +93,11 @@ export function GoogleSyncProvider({ children }: { children: React.ReactNode }) 
     await removeStoredToken();
     setTokenState("");
   }, []);
+
+  const setSyncMode = useCallback(async (mode: "manual" | "auto") => {
+    await db.runAsync("INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", "google_sync_mode", mode);
+    setSyncModeState(mode);
+  }, [db]);
 
   const syncNow = useCallback(async () => {
     if (!idToken || running.current) return null;
@@ -121,9 +132,19 @@ export function GoogleSyncProvider({ children }: { children: React.ReactNode }) 
 
 
 
+  useEffect(() => {
+    if (syncMode !== "auto" || !idToken || !online) return;
+    void syncNow();
+    const timer = setInterval(() => void syncNow(), 20000);
+    const appState = AppState.addEventListener("change", (state) => {
+      if (state === "active") void syncNow();
+    });
+    return () => { clearInterval(timer); appState.remove(); };
+  }, [syncMode, idToken, online, syncNow]);
+
   return (
     <GoogleSyncContext.Provider
-      value={{ idToken, setIdToken, clearIdToken, syncNow, syncing, online, lastResult, error }}
+      value={{ idToken, setIdToken, clearIdToken, syncNow, syncing, online, lastResult, error, syncMode, setSyncMode }}
     >
       {children}
     </GoogleSyncContext.Provider>
