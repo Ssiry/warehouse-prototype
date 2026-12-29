@@ -135,32 +135,28 @@ export default function ProductFormScreen() {
   }
 
   const savePhotoLocally = async (sourceUri: string) => {
-    const directory = FileSystem.documentDirectory;
-
-    if (!directory) {
-      throw new Error("مساحة تخزين الصور غير متاحة.");
-    }
-
-    const folder = `${directory}product-photos/`;
-    const folderInfo = await FileSystem.getInfoAsync(folder);
-
-    if (!folderInfo.exists) {
-      await FileSystem.makeDirectoryAsync(folder, {
-        intermediates: true,
+    // Browser-picked files use blob URLs; persist them as data URLs for web SQLite.
+    if (Platform.OS === "web") {
+      const response = await fetch(sourceUri);
+      if (!response.ok) throw new Error("تعذر قراءة الصورة المحددة.");
+      const blob = await response.blob();
+      if (blob.size > 6 * 1024 * 1024) throw new Error("حجم الصورة أكبر من 6 ميجابايت.");
+      return await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("تعذر تجهيز الصورة."));
+        reader.onerror = () => reject(new Error("تعذر قراءة الصورة."));
+        reader.readAsDataURL(blob);
       });
     }
-
+    const directory = FileSystem.documentDirectory;
+    if (!directory) throw new Error("مساحة تخزين الصور غير متاحة.");
+    const folder = directory + "product-photos/";
+    const folderInfo = await FileSystem.getInfoAsync(folder);
+    if (!folderInfo.exists) await FileSystem.makeDirectoryAsync(folder, { intermediates: true });
     const extension = sourceUri.split(".").pop()?.split("?")[0] || "jpg";
-    const filename = `product-${Date.now()}-${Math.random()
-      .toString(36)
-      .slice(2, 8)}.${extension}`;
-    const destination = `${folder}${filename}`;
-
-    await FileSystem.copyAsync({
-      from: sourceUri,
-      to: destination,
-    });
-
+    const filename = "product-" + Date.now() + "-" + Math.random().toString(36).slice(2, 8) + "." + extension;
+    const destination = folder + filename;
+    await FileSystem.copyAsync({ from: sourceUri, to: destination });
     return destination;
   };
 
