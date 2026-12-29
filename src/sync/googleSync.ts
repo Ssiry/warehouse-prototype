@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from "expo-sqlite";
+import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import * as FileSystem from "expo-file-system/legacy";
 import Constants from "expo-constants";
@@ -11,6 +12,21 @@ const config = (Constants.expoConfig?.extra?.googleSync || {}) as CloudConfig;
 const DEVICE_ID_KEY = "flashlight_google_sync_device_id";
 const CURSOR_KEY = "google_sync_cursor";
 
+async function readSecureValue(key: string) {
+  if (Platform.OS === "web") {
+    return typeof window !== "undefined" ? window.localStorage.getItem(key) : null;
+  }
+  return SecureStore.getItemAsync(key);
+}
+
+async function writeSecureValue(key: string, value: string) {
+  if (Platform.OS === "web") {
+    if (typeof window !== "undefined") window.localStorage.setItem(key, value);
+    return;
+  }
+  await SecureStore.setItemAsync(key, value);
+}
+
 function endpoint() {
   const value = config.appsScriptUrl?.trim();
   if (!value) throw new Error("أضف رابط Google Apps Script داخل app.json أولاً.");
@@ -18,10 +34,10 @@ function endpoint() {
 }
 
 async function deviceId() {
-  let id = await SecureStore.getItemAsync(DEVICE_ID_KEY);
+  let id = await readSecureValue(DEVICE_ID_KEY);
   if (!id) {
     id = "device-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);
-    await SecureStore.setItemAsync(DEVICE_ID_KEY, id);
+    await writeSecureValue(DEVICE_ID_KEY, id);
   }
   return id;
 }
@@ -400,7 +416,7 @@ export async function syncWarehouseWithGoogle(db: SQLiteDatabase, idToken: strin
   const initialized = await callCloud<{ spreadsheetUrl: string; needsBootstrap: boolean; sessionToken?: string }>(idToken, "initialize");
   const authToken = initialized.sessionToken || idToken;
   if (authToken !== idToken) {
-    await SecureStore.setItemAsync("flashlight_google_id_token", authToken);
+    await writeSecureValue("flashlight_google_id_token", authToken);
   }
   await uploadPendingInvoicePdfs(db, authToken);
   let cursor = await cursorValue(db);
