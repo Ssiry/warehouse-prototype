@@ -29,7 +29,7 @@ import ScreenSkeleton from "../src/components/ScreenSkeleton";
 
 type ProductWithStock = Product & { stock: number };
 
-const LABELS_PER_PAGE = 16;
+const LABELS_PER_PAGE = 36;
 
 function escapeHtml(value: string) {
     return value
@@ -107,9 +107,10 @@ body {
   width: 203mm;
   height: 283mm;
   display: grid;
-  grid-template-columns: repeat(4, 50mm);
-  grid-template-rows: repeat(4, 70mm);
-  gap: 1mm;
+  grid-template-columns: repeat(6, 33.5mm);
+  grid-template-rows: repeat(6, 46.8mm);
+  column-gap: 0.4mm;
+  row-gap: 0.44mm;
   page-break-after: always;
   break-after: page;
   overflow: hidden;
@@ -122,48 +123,48 @@ body {
 
 
 .label {
-  width: 50mm;
-  height: 70mm;
+  width: 33.5mm;
+  height: 46.8mm;
   border: 1px dashed #9ca3af;
   border-radius: 3mm;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.7mm;
-  padding: 1mm;
+  gap: 0.35mm;
+  padding: 0.7mm;
   overflow: hidden;
   text-align: center;
 }
 
 .brand {
-  font-size: 8pt;
+  font-size: 6.5pt;
   font-weight: 900;
   letter-spacing: 1px;
 }
 
 .label img {
-  width: 20mm;
-  height: 20mm;
+  width: 13mm;
+  height: 13mm;
   object-fit: contain;
   flex-shrink: 0;
 }
 
 .sku {
-  font-size: 7pt;
+  font-size: 5.5pt;
   font-weight: bold;
   overflow-wrap: anywhere;
 }
 
 .name {
-  font-size: 8pt;
+  font-size: 6.2pt;
   font-weight: bold;
   line-height: 1.15;
   overflow-wrap: anywhere;
 }
 
 .price {
-  font-size: 9pt;
+  font-size: 7pt;
   font-weight: 900;
 }
 
@@ -474,7 +475,7 @@ export default function PrintLabelsScreen() {
                             {Number(quantity) > 0
                                 ? `سيتم إنشاء ${Math.ceil(Number(quantity) / LABELS_PER_PAGE)} صفحة A4`
                                 : "أدخل عدد الملصقات المطلوبة"}
-                            {"\n"}مقاس الملصق: 5 × 7 سم — 16 ملصقاً في صفحة A4
+                            {"\n"}36 ملصقاً في صفحة A4 — تخطيط 6 × 6
                         </Text>
 
                         <Pressable
