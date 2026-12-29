@@ -424,6 +424,100 @@ export default function PrintLabelsScreen() {
                     </View>
                 )}
 
+
+
+                {selected && (
+                    <View style={styles.bottomPanel}>
+                        <Text style={styles.sectionTitle}>المنتج المحدد</Text>
+                        <View style={styles.labelPreview}>
+                            <View style={styles.previewDetails}>
+                                <Text style={styles.previewBrand}>FLASH LIGHT</Text>
+                                <Text style={styles.previewName} numberOfLines={2}>
+                                    {selected.name}
+                                </Text>
+                                <Text style={styles.previewMeta}>
+                                    {selected.sku || "بدون SKU"}
+                                </Text>
+                                <Text style={styles.previewPrice}>
+                                    {Number(selected.selling_price || 0).toFixed(2)} ج.م
+                                </Text>
+                            </View>
+                            <View style={styles.qrPreview}>
+                                <QRCode
+                                    value={`warehouse://product/${selected.id}`}
+                                    size={72}
+                                    getRef={(ref: any) => {
+                                        qrRef.current = ref;
+                                        if (ref) {
+                                            ref.toDataURL((data: string) => {
+                                                if (data) setQrData(data);
+                                            });
+                                        }
+                                    }}
+                                />
+                                <Text style={styles.qrCaption}>رمز المنتج</Text>
+                            </View>
+                        </View>
+
+                        <View style={styles.quantityHeader}>
+                            <Text style={styles.inputLabel}>عدد الملصقات</Text>
+                            <Text style={styles.stockHint}>المتاح: {selected.stock}</Text>
+                        </View>
+                        <View style={styles.quantityControls}>
+                            <Pressable
+                                style={styles.quantityButton}
+                                onPress={() => setQuantity(value =>
+                                    String(Math.max(1, (Number(value) || 1) - 1))
+                                )}
+                                accessibilityLabel="تقليل عدد الملصقات"
+                            >
+                                <Minus size={18} color={colors.dark} />
+                            </Pressable>
+                            <TextInput
+                                value={quantity}
+                                onChangeText={value =>
+                                    setQuantity(value.replace(/[^0-9]/g, ""))
+                                }
+                                keyboardType="number-pad"
+                                style={styles.quantityInput}
+                                textAlign="center"
+                                selectTextOnFocus
+                            />
+                            <Pressable
+                                style={styles.quantityButton}
+                                onPress={() => setQuantity(value =>
+                                    String(Math.min(5000, (Number(value) || 0) + 1))
+                                )}
+                                accessibilityLabel="زيادة عدد الملصقات"
+                            >
+                                <Plus size={18} color={colors.primary} />
+                            </Pressable>
+                        </View>
+
+                        <Text style={styles.hint}>
+                            {Number(quantity) > 0
+                                ? `سيتم إنشاء ${Math.ceil(Number(quantity) / LABELS_PER_PAGE)} صفحة A4`
+                                : "أدخل عدد الملصقات المطلوبة"}
+                            {"\n"}36 ملصقاً في صفحة A4 — تخطيط 6 × 6
+                        </Text>
+
+                        <Pressable
+                            style={[
+                                styles.printButton,
+                                (loading || !qrData) && styles.disabled,
+                            ]}
+                            onPress={printLabels}
+                            disabled={loading || !qrData}
+                        >
+                            <Printer color="#fff" size={19} />
+                            <Text style={styles.printText}>
+                                {loading ? "جاري تجهيز PDF..." : "إنشاء ملف PDF للطباعة"}
+                            </Text>
+                        </Pressable>
+                    </View>
+                )}
+
+            </KeyboardAvoidingView>
                 <Modal
                     visible={productModalVisible}
                     transparent
@@ -431,12 +525,13 @@ export default function PrintLabelsScreen() {
                     onRequestClose={() => setProductModalVisible(false)}
                     statusBarTranslucent
                 >
-                    <View style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 12 }}>
+                    <View style={{ flex: 1, width: "100%", justifyContent: "center", alignItems: "center", paddingHorizontal: 16, paddingVertical: 24, backgroundColor: "transparent" }}>
                         <Pressable
                             onPress={() => setProductModalVisible(false)}
                             style={{
                                 position: "absolute", top: 0, right: 0, bottom: 0, left: 0,
                                 backgroundColor: "rgba(20, 15, 12, 0.58)",
+                                zIndex: 0,
                             }}
                             accessibilityRole="button"
                             accessibilityLabel="إغلاق نافذة اختيار المنتج"
@@ -449,6 +544,8 @@ export default function PrintLabelsScreen() {
                             padding: 16,
                             backgroundColor: colors.surface,
                             overflow: "hidden",
+                            zIndex: 1,
+                            elevation: 12,
                         }}>
                             <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
                                 <Text style={{ color: colors.text, fontSize: 17, fontWeight: "800" }}>اختيار المنتج</Text>
@@ -543,99 +640,6 @@ export default function PrintLabelsScreen() {
                         </View>
                     </View>
                 </Modal>
-
-                {selected && (
-                    <View style={styles.bottomPanel}>
-                        <Text style={styles.sectionTitle}>المنتج المحدد</Text>
-                        <View style={styles.labelPreview}>
-                            <View style={styles.previewDetails}>
-                                <Text style={styles.previewBrand}>FLASH LIGHT</Text>
-                                <Text style={styles.previewName} numberOfLines={2}>
-                                    {selected.name}
-                                </Text>
-                                <Text style={styles.previewMeta}>
-                                    {selected.sku || "بدون SKU"}
-                                </Text>
-                                <Text style={styles.previewPrice}>
-                                    {Number(selected.selling_price || 0).toFixed(2)} ج.م
-                                </Text>
-                            </View>
-                            <View style={styles.qrPreview}>
-                                <QRCode
-                                    value={`warehouse://product/${selected.id}`}
-                                    size={72}
-                                    getRef={(ref: any) => {
-                                        qrRef.current = ref;
-                                        if (ref) {
-                                            ref.toDataURL((data: string) => {
-                                                if (data) setQrData(data);
-                                            });
-                                        }
-                                    }}
-                                />
-                                <Text style={styles.qrCaption}>رمز المنتج</Text>
-                            </View>
-                        </View>
-
-                        <View style={styles.quantityHeader}>
-                            <Text style={styles.inputLabel}>عدد الملصقات</Text>
-                            <Text style={styles.stockHint}>المتاح: {selected.stock}</Text>
-                        </View>
-                        <View style={styles.quantityControls}>
-                            <Pressable
-                                style={styles.quantityButton}
-                                onPress={() => setQuantity(value =>
-                                    String(Math.max(1, (Number(value) || 1) - 1))
-                                )}
-                                accessibilityLabel="تقليل عدد الملصقات"
-                            >
-                                <Minus size={18} color={colors.dark} />
-                            </Pressable>
-                            <TextInput
-                                value={quantity}
-                                onChangeText={value =>
-                                    setQuantity(value.replace(/[^0-9]/g, ""))
-                                }
-                                keyboardType="number-pad"
-                                style={styles.quantityInput}
-                                textAlign="center"
-                                selectTextOnFocus
-                            />
-                            <Pressable
-                                style={styles.quantityButton}
-                                onPress={() => setQuantity(value =>
-                                    String(Math.min(5000, (Number(value) || 0) + 1))
-                                )}
-                                accessibilityLabel="زيادة عدد الملصقات"
-                            >
-                                <Plus size={18} color={colors.primary} />
-                            </Pressable>
-                        </View>
-
-                        <Text style={styles.hint}>
-                            {Number(quantity) > 0
-                                ? `سيتم إنشاء ${Math.ceil(Number(quantity) / LABELS_PER_PAGE)} صفحة A4`
-                                : "أدخل عدد الملصقات المطلوبة"}
-                            {"\n"}36 ملصقاً في صفحة A4 — تخطيط 6 × 6
-                        </Text>
-
-                        <Pressable
-                            style={[
-                                styles.printButton,
-                                (loading || !qrData) && styles.disabled,
-                            ]}
-                            onPress={printLabels}
-                            disabled={loading || !qrData}
-                        >
-                            <Printer color="#fff" size={19} />
-                            <Text style={styles.printText}>
-                                {loading ? "جاري تجهيز PDF..." : "إنشاء ملف PDF للطباعة"}
-                            </Text>
-                        </Pressable>
-                    </View>
-                )}
-
-            </KeyboardAvoidingView>
         </SafeAreaView>
     );
 }
