@@ -277,7 +277,18 @@ export default function PrintLabelsScreen() {
             const html = createPrintHtml(selected, count, qrData);
 
             if (Platform.OS === "web") {
-                await Print.printAsync({ html });
+                const printWindow = window.open("", "_blank");
+                if (!printWindow) {
+                    throw new Error("تعذر فتح نافذة الطباعة. اسمح بالنوافذ المنبثقة لهذا الموقع ثم حاول مرة أخرى.");
+                }
+
+                printWindow.onload = () => {
+                    printWindow.focus();
+                    printWindow.print();
+                };
+                printWindow.document.open();
+                printWindow.document.write(html);
+                printWindow.document.close();
                 return;
             }
 
