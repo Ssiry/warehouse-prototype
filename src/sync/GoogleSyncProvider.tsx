@@ -1,7 +1,7 @@
 import React, {
   createContext, useCallback, useContext, useEffect, useRef, useState,
 } from "react";
-import { AppState, Platform } from "react-native";
+import { Platform } from "react-native";
 import NetInfo from "@react-native-community/netinfo";
 import * as SecureStore from "expo-secure-store";
 import { useSQLiteContext } from "expo-sqlite";
@@ -119,20 +119,7 @@ export function GoogleSyncProvider({ children }: { children: React.ReactNode }) 
     }
   }, [db, idToken, clearIdToken]);
 
-  useEffect(() => {
-    if (!idToken || !online) return;
-    void syncNow();
-    const timer = setInterval(() => {
-      void syncNow();
-    }, 20000);
-    const appState = AppState.addEventListener("change", (state) => {
-      if (state === "active") void syncNow();
-    });
-    return () => {
-      clearInterval(timer);
-      appState.remove();
-    };
-  }, [idToken, online, syncNow]);
+
 
   return (
     <GoogleSyncContext.Provider
