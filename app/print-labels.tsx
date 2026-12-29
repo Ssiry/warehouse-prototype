@@ -29,7 +29,7 @@ import ScreenSkeleton from "../src/components/ScreenSkeleton";
 
 type ProductWithStock = Product & { stock: number };
 
-const LABELS_PER_PAGE = 24;
+const LABELS_PER_PAGE = 16;
 
 function escapeHtml(value: string) {
     return value
@@ -87,8 +87,8 @@ function createPrintHtml(
         <style>
    
 @page {
-  size: A4;
-  margin: 8mm;
+  size: A4 portrait;
+  margin: 7mm 3.5mm;
 }
 
 * {
@@ -104,24 +104,26 @@ body {
 
 
 .page {
-  width: 194mm;
-  height: 281mm;
+  width: 203mm;
+  height: 283mm;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  grid-template-rows: repeat(6, 1fr);
+  grid-template-columns: repeat(4, 50mm);
+  grid-template-rows: repeat(4, 70mm);
   gap: 1mm;
-  page-break-after: auto;
-  break-after: auto;
+  page-break-after: always;
+  break-after: page;
   overflow: hidden;
 }
 
 .page:last-child {
-page-break-after: always;
-break-after: page;
+  page-break-after: auto;
+  break-after: auto;
 }
 
 
 .label {
+  width: 50mm;
+  height: 70mm;
   border: 1px dashed #9ca3af;
   border-radius: 3mm;
   display: flex;
@@ -472,7 +474,7 @@ export default function PrintLabelsScreen() {
                             {Number(quantity) > 0
                                 ? `سيتم إنشاء ${Math.ceil(Number(quantity) / LABELS_PER_PAGE)} صفحة A4`
                                 : "أدخل عدد الملصقات المطلوبة"}
-                            {"\n"}مقاس الورق: A4 — 24 ملصقاً في الصفحة
+                            {"\n"}مقاس الملصق: 5 × 7 سم — 16 ملصقاً في صفحة A4
                         </Text>
 
                         <Pressable
