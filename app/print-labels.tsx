@@ -430,6 +430,11 @@ export default function PrintLabelsScreen() {
                                     size={72}
                                     getRef={(ref: any) => {
                                         qrRef.current = ref;
+                                        if (ref) {
+                                            ref.toDataURL((data: string) => {
+                                                if (data) setQrData(data);
+                                            });
+                                        }
                                     }}
                                 />
                                 <Text style={styles.qrCaption}>رمز المنتج</Text>
