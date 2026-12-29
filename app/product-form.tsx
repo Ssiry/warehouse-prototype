@@ -139,7 +139,7 @@ export default function ProductFormScreen() {
     // Normalize every selected image to WebP before it enters the local product data.
     const converted = await ImageManipulator.manipulateAsync(
       sourceUri,
-      [{ resize: { width: 1600 } }],
+      [],
       { compress: 0.82, format: ImageManipulator.SaveFormat.WEBP, base64: Platform.OS === "web" }
     );
 
