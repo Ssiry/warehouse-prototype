@@ -5,6 +5,7 @@ import {
   Linking,
   Pressable,
   ScrollView,
+  Switch,
   Text,
   View,
 } from "react-native";
@@ -171,9 +172,22 @@ export default function CloudSyncScreen() {
       </View>
 
       <View style={styles.card}>
-        <View style={styles.row}>
-          <CloudUpload size={22} color={colors.primary} />
-          <Text style={styles.cardTitle}>حالة المزامنة</Text>
+        <View style={[styles.row, { justifyContent: "space-between", alignItems: "center" }]}>
+          <View style={[styles.row, { alignItems: "center" }]}>
+            <CloudUpload size={22} color={colors.primary} />
+            <Text style={styles.cardTitle}>حالة المزامنة</Text>
+          </View>
+          <View style={[styles.row, { alignItems: "center", gap: 8 }]}>
+            <Text style={styles.statusText}>تلقائية</Text>
+            <Switch
+              value={syncMode === "auto"}
+              onValueChange={(enabled) => void setSyncMode(enabled ? "auto" : "manual")}
+              trackColor={{ false: colors.border, true: colors.primary }}
+              thumbColor="#FFFFFF"
+              ios_backgroundColor={colors.border}
+              accessibilityLabel="تفعيل المزامنة التلقائية"
+            />
+          </View>
         </View>
 
         <View style={styles.status}>
@@ -186,16 +200,6 @@ export default function CloudSyncScreen() {
           <Text style={styles.statusText}>
             {online ? "متصل بالإنترنت" : "غير متصل بالإنترنت"}
           </Text>
-        </View>
-
-        <Text style={styles.cardTitle}>طريقة المزامنة</Text>
-        <View style={styles.row}>
-          <Pressable onPress={() => void setSyncMode("manual")} style={[styles.secondaryButton, syncMode === "manual" && styles.primaryButton]}>
-            <Text style={syncMode === "manual" ? styles.primaryButtonText : styles.secondaryText}>يدوية</Text>
-          </Pressable>
-          <Pressable onPress={() => void setSyncMode("auto")} style={[styles.secondaryButton, syncMode === "auto" && styles.primaryButton]}>
-            <Text style={syncMode === "auto" ? styles.primaryButtonText : styles.secondaryText}>تلقائية</Text>
-          </Pressable>
         </View>
 
         <Text style={styles.body}>
