@@ -73,7 +73,7 @@ export default function CloudSyncScreen() {
     }
 
     void setIdToken(token);
-    setMessage("تم ربط حساب Google المشترك. ستبدأ المزامنة تلقائيًا عند توفر الإنترنت.");
+    setMessage("تم ربط حساب Google المشترك. اضغط مزامنة الآن عند رغبتك في تبادل البيانات.");
   }, [response, setIdToken]);
 
   const connectGoogle = async () => {
@@ -97,7 +97,7 @@ export default function CloudSyncScreen() {
     if (result) {
       setMessage("اكتملت المزامنة بنجاح.");
     } else if (!online) {
-      setMessage("لا يوجد اتصال بالإنترنت. ستتم المزامنة عند عودة الاتصال.");
+      setMessage("لا يوجد اتصال بالإنترنت. بياناتك محفوظة على هذا الجهاز.");
     }
   };
 
@@ -177,7 +177,7 @@ export default function CloudSyncScreen() {
         </View>
 
         <Text style={styles.body}>
-          تتم المزامنة تلقائيًا كل فترة عند وجود اتصال. تحفظ البيانات محليًا أولًا،
+          لا تتم أي مزامنة تلقائية. اضغط الزر لرفع التغييرات وتنزيل تحديثات الأجهزة الأخرى. تحفظ البيانات محليًا أولًا،
           وبعد تأكيد Google استلامها تُحذف من قائمة الانتظار فقط، ولا تُحذف من قاعدة
           بيانات الهاتف.
         </Text>
