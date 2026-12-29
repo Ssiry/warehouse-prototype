@@ -173,7 +173,7 @@ export default function ProductFormScreen() {
     const destination = folder + filename;
     await FileSystem.copyAsync({ from: converted.uri, to: destination });
     const info = await FileSystem.getInfoAsync(destination);
-    if ((info.size || 0) > 6 * 1024 * 1024) {
+    if (info.exists && "size" in info && (info.size || 0) > 6 * 1024 * 1024) {
       await FileSystem.deleteAsync(destination, { idempotent: true });
       throw new Error("حجم الصورة بعد التحويل أكبر من 6 ميجابايت.");
     }
