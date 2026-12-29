@@ -125,26 +125,35 @@ async function prepareProductPayload(
   const fileIds: string[] = [];
   for (let index = 0; index < photos.length; index++) {
     const uri = photos[index];
-    if (!uri.startsWith("file://")) continue;
+    const isDataImage = uri.startsWith("data:image/");
+    if (!uri.startsWith("file://") && !isDataImage) {
+      throw new Error("صيغة صورة المنتج غير مدعومة للمزامنة. أعد اختيار الصورة.");
+    }
     let cached = cache.find((entry) => entry.uri === uri);
     if (!cached) {
-      const info = await FileSystem.getInfoAsync(uri);
-      if (!info.exists) throw new Error("إحدى صور المنتج غير موجودة على هذا الجهاز.");
-      if ((info.size || 0) > 6 * 1024 * 1024) {
-        throw new Error("حجم صورة المنتج أكبر من 6 ميجابايت. قلّل حجم الصورة ثم أعد المزامنة.");
+      let base64 = "";
+      let mimeType = "image/jpeg";
+      let extension = "jpg";
+      if (isDataImage) {
+        const match = uri.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+        if (!match) throw new Error("تعذر تجهيز صورة المنتج للرفع.");
+        mimeType = match[1];
+        base64 = match[2];
+        extension = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
+        if (base64.length * 0.75 > 6 * 1024 * 1024) throw new Error("حجم صورة المنتج أكبر من 6 ميجابايت. قلّل حجم الصورة ثم أعد المزامنة.");
+      } else {
+        const info = await FileSystem.getInfoAsync(uri);
+        if (!info.exists) throw new Error("إحدى صور المنتج غير موجودة على هذا الجهاز.");
+        if ((info.size || 0) > 6 * 1024 * 1024) throw new Error("حجم صورة المنتج أكبر من 6 ميجابايت. قلّل حجم الصورة ثم أعد المزامنة.");
+        base64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
+        extension = (uri.split(".").pop() || "jpg").split("?")[0].toLowerCase();
+        mimeType = extension === "png" ? "image/png" : extension === "webp" ? "image/webp" : "image/jpeg";
       }
-      const base64 = await FileSystem.readAsStringAsync(uri, {
-        encoding: FileSystem.EncodingType.Base64,
-      });
-      const extension = (uri.split(".").pop() || "jpg").split("?")[0].toLowerCase();
-      const mimeType = extension === "png" ? "image/png" : extension === "webp" ? "image/webp" : "image/jpeg";
       const uploaded = await callCloud<{ fileId: string }>(idToken, "uploadFile", {
         file: {
           name: productId + "-" + index + "-" + shortHash(uri) + "." + extension,
           fileKey: "product:" + productId + ":" + index + ":" + shortHash(uri),
-          mimeType,
-          base64,
-          kind: "product",
+          mimeType, base64, kind: "product",
         },
       });
       cached = { uri, fileId: uploaded.fileId };
@@ -180,7 +189,9 @@ async function restoreProductPhotos(
   for (const fileId of fileIds) {
     const key = "cloud_file_" + fileId;
     let uri = await readSetting(db, key);
-    if (uri) {
+    if (uri && uri.startsWith("data:image/") && Platform.OS === "web") {
+      // Already restored as a browser-safe data URL.
+    } else if (uri) {
       const info = await FileSystem.getInfoAsync(uri);
       if (!info.exists) uri = "";
     }
@@ -188,14 +199,16 @@ async function restoreProductPhotos(
       const downloaded = await callCloud<{ base64: string; mimeType: string; name: string }>(
         idToken, "downloadFile", { fileId }
       );
-      const directory = (FileSystem.documentDirectory || "") + "flashlight-product-images/";
-      await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
       const extension = downloaded.mimeType === "image/png" ? "png" :
         downloaded.mimeType === "image/webp" ? "webp" : "jpg";
-      uri = directory + fileId + "." + extension;
-      await FileSystem.writeAsStringAsync(uri, downloaded.base64, {
-        encoding: FileSystem.EncodingType.Base64,
-      });
+      if (Platform.OS === "web") {
+        uri = "data:" + downloaded.mimeType + ";base64," + downloaded.base64;
+      } else {
+        const directory = (FileSystem.documentDirectory || "") + "flashlight-product-images/";
+        await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
+        uri = directory + fileId + "." + extension;
+        await FileSystem.writeAsStringAsync(uri, downloaded.base64, { encoding: FileSystem.EncodingType.Base64 });
+      }
       await saveSetting(db, key, uri);
     }
     localUris.push(uri);
