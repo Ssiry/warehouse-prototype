@@ -352,13 +352,20 @@ export default function ProductFormScreen() {
     setLoading(true);
 
     try {
+      const normalizedPhotos = await Promise.all(
+        photos.map((uri) =>
+          uri.startsWith("data:image/webp;") || (Platform.OS !== "web" && uri.toLowerCase().endsWith(".webp"))
+            ? Promise.resolve(uri)
+            : savePhotoLocally(uri)
+        )
+      );
       const savedProductId = await saveProduct(db, {
         id,
         name: name.trim(),
         sku: sku.trim(),
         barcode: barcode.trim(),
         category: category.trim(),
-        photos,
+        photos: normalizedPhotos,
         supplier_name: supplierName.trim(),
         supplier_address: supplierAddress.trim(),
         supplier_phone: supplierPhone.trim(),
