@@ -44,6 +44,8 @@ export default function CloudSyncScreen() {
     online,
     lastResult,
     error,
+    syncMode,
+    setSyncMode,
   } = useGoogleSync();
 
   const [message, setMessage] = useState("اربط حساب Google المشترك لبدء المزامنة.");
@@ -100,6 +102,12 @@ export default function CloudSyncScreen() {
       setMessage("لا يوجد اتصال بالإنترنت. بياناتك محفوظة على هذا الجهاز.");
     }
   };
+
+  useEffect(() => {
+    if (syncMode === "auto" && lastResult && !syncing) {
+      setMessage("اكتملت المزامنة التلقائية.");
+    }
+  }, [lastResult, syncing, syncMode]);
 
   const spreadsheetUrl = lastResult?.spreadsheetUrl || "";
 
@@ -176,8 +184,18 @@ export default function CloudSyncScreen() {
           </Text>
         </View>
 
+        <Text style={styles.cardTitle}>طريقة المزامنة</Text>
+        <View style={styles.row}>
+          <Pressable onPress={() => void setSyncMode("manual")} style={[styles.secondaryButton, syncMode === "manual" && styles.primaryButton]}>
+            <Text style={syncMode === "manual" ? styles.primaryButtonText : styles.secondaryText}>يدوية</Text>
+          </Pressable>
+          <Pressable onPress={() => void setSyncMode("auto")} style={[styles.secondaryButton, syncMode === "auto" && styles.primaryButton]}>
+            <Text style={syncMode === "auto" ? styles.primaryButtonText : styles.secondaryText}>تلقائية</Text>
+          </Pressable>
+        </View>
+
         <Text style={styles.body}>
-          لا تتم أي مزامنة تلقائية. اضغط الزر لرفع التغييرات وتنزيل تحديثات الأجهزة الأخرى. تحفظ البيانات محليًا أولًا،
+          {syncMode === "auto" ? "المزامنة التلقائية مفعّلة: تتم عند توفر الإنترنت وكل 20 ثانية أثناء فتح التطبيق." : "المزامنة اليدوية مفعّلة: اضغط الزر لرفع التغييرات وتنزيل تحديثات الأجهزة الأخرى."} تحفظ البيانات محليًا أولًا،
           وبعد تأكيد Google استلامها تُحذف من قائمة الانتظار فقط، ولا تُحذف من قاعدة
           بيانات الهاتف.
         </Text>
