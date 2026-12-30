@@ -51,6 +51,7 @@ export default StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.lg,
+    marginBottom: spacing.sm,
   },
   actionIcon: {
     width: 44,
