@@ -154,8 +154,8 @@ export default function QuickActions() {
         contentStyle={[styles.sheet, { paddingBottom: insets.bottom + spacing.lg }]}
       >
         <View style={{
-          flex: 1,
-          gap: 10
+          width: "100%",
+          alignSelf: "stretch"
         }}>
           <View style={styles.sheetHeader}>
             <Text style={styles.sheetTitle}>إجراءات سريعة</Text>
