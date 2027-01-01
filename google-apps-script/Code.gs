@@ -485,16 +485,14 @@ function applyRecord_(entityType, operation, payload) {
   if (!id) throw new Error("Every cloud record must have a stable id.");
   const spreadsheetId = PropertiesService.getScriptProperties().getProperty("SPREADSHEET_ID");
   const sheet = SpreadsheetApp.openById(spreadsheetId).getSheetByName(table.sheet);
-  // Existing Sheets may have newer columns appended in a different order than
-  // the current code schema. Always map records using the actual header row.
+
+  // Existing Sheets may have appended columns in an order that differs from
+  // the current schema. Map against the real header row, never static indexes.
   const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0]
     .map(function (header) { return String(header); });
-  const row = headers.map(function (header) {
-    const value = payload[header];
-    if (value === undefined || value === null) return "";
-    return typeof value === "object" ? JSON.stringify(value) : value;
-  });
   const idColumn = headers.indexOf("id") + 1;
+  if (idColumn < 1) throw new Error("Missing id column in " + table.sheet + ".");
+
   const lastRow = sheet.getLastRow();
   let targetRow = -1;
   if (lastRow >= 2) {
@@ -502,27 +500,33 @@ function applyRecord_(entityType, operation, payload) {
       .createTextFinder(id).matchEntireCell(true).findNext();
     if (found) targetRow = found.getRow();
   }
+
+  if (targetRow > 0 && entityType === "product") {
+    const updatedColumn = headers.indexOf("updated_at") + 1;
+    const cloudUpdatedAt = updatedColumn > 0
+      ? String(sheet.getRange(targetRow, updatedColumn).getValue() || "") : "";
+    const incomingUpdatedAt = String(payload.updated_at || "");
+    if (cloudUpdatedAt && incomingUpdatedAt && cloudUpdatedAt > incomingUpdatedAt) return;
+  }
+
+  // Preserve columns unknown to an older app version. Explicit null still
+  // clears a value; only omitted (undefined) fields retain their old value.
+  const existingRow = targetRow > 0
+    ? sheet.getRange(targetRow, 1, 1, headers.length).getValues()[0]
+    : new Array(headers.length).fill("");
+  const row = headers.map(function (header, index) {
+    const value = payload[header];
+    if (value === undefined) return existingRow[index] === undefined ? "" : existingRow[index];
+    if (value === null) return "";
+    return typeof value === "object" ? JSON.stringify(value) : value;
+  });
+
   if (targetRow > 0) {
-    if (entityType === "product") {
-      const updatedColumn = headers.indexOf("updated_at") + 1;
-      const cloudUpdatedAt = String(sheet.getRange(targetRow, updatedColumn).getValue() || "");
-      const incomingUpdatedAt = String(payload.updated_at || "");
-      if (cloudUpdatedAt && incomingUpdatedAt && cloudUpdatedAt > incomingUpdatedAt) return;
-    }
-    if (entityType === "product") {
-      // Older warehouse app versions do not know storefront fields.
-      // Preserve those values when an older client syncs an existing product.
-      ["store_published", "store_description", "store_featured", "store_image_urls"].forEach(function (field) {
-        const column = headers.indexOf(field);
-        if (column >= 0 && payload[field] === undefined) {
-          row[column] = sheet.getRange(targetRow, column + 1).getValue();
-        }
-      });
-    }
     sheet.getRange(targetRow, 1, 1, headers.length).setValues([row]);
   } else {
     sheet.appendRow(row);
   }
+
   if (entityType === "product" || entityType === "movement") {
     CacheService.getScriptCache().remove("public_catalog_v1");
   }
