@@ -169,6 +169,16 @@ export async function initializeDatabase(db: SQLiteDatabase) {
     `);
   }
 
+  // Ensure the legacy photo column exists before reading it. Older databases
+  // may predate photo support, even though new databases create it above.
+  const photoUriColumns = await db.getAllAsync<{ name: string }>(
+    "PRAGMA table_info(products)"
+  );
+
+  if (!photoUriColumns.some(column => column.name === "photo_uri")) {
+    await db.execAsync("ALTER TABLE products ADD COLUMN photo_uri TEXT;");
+  }
+
   // Preserve existing product photos in the new array structure.
   const oldPhotos = await db.getAllAsync<{
     id: string;
@@ -180,28 +190,28 @@ export async function initializeDatabase(db: SQLiteDatabase) {
   `);
 
   for (const product of oldPhotos) {
-    const current = await db.getFirstAsync<{ photos_json: string }>(
+    const current = await db.getFirstAsync<{ photos_json: string | null }>(
       "SELECT photos_json FROM products WHERE id = ?",
       product.id
     );
 
-    if (!current || current.photos_json === "[]") {
+    let hasPhotos = false;
+    if (current?.photos_json) {
+      try {
+        const parsed = JSON.parse(current.photos_json);
+        hasPhotos = Array.isArray(parsed) && parsed.length > 0;
+      } catch {
+        hasPhotos = false;
+      }
+    }
+
+    if (!hasPhotos) {
       await db.runAsync(
         "UPDATE products SET photos_json = ? WHERE id = ?",
         JSON.stringify([product.photo_uri]),
         product.id
       );
     }
-  }
-  // Safe migration for databases created before photo support.
-  const columns = await db.getAllAsync<{ name: string }>(
-    "PRAGMA table_info(products)"
-  );
-
-
-
-  if (!columns.some(column => column.name === "photo_uri")) {
-    await db.execAsync("ALTER TABLE products ADD COLUMN photo_uri TEXT;");
   }
 
   // Import existing product categories without deleting or replacing them.

@@ -244,16 +244,18 @@ export async function createCategory(
     created_at: now(),
   };
 
-  await db.runAsync(
-    `INSERT INTO categories (id, name, normalized_name, created_at)
-     VALUES (?, ?, ?, ?)`,
-    category.id,
-    category.name,
-    category.normalized_name,
-    category.created_at
-  );
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      `INSERT INTO categories (id, name, normalized_name, created_at)
+       VALUES (?, ?, ?, ?)`,
+      category.id,
+      category.name,
+      category.normalized_name,
+      category.created_at
+    );
 
-  await enqueue(db, "category", category.id, "create", category);
+    await enqueue(db, "category", category.id, "create", category);
+  });
 
   return category;
 }
@@ -369,6 +371,11 @@ export async function saveProduct(
     throw new Error("Initial quantity must be a valid non-negative number.");
   }
 
+  const minimumStock = Number(input.minimum_stock);
+  if (!Number.isFinite(minimumStock) || minimumStock < 0) {
+    throw new Error("Minimum stock must be a valid non-negative number.");
+  }
+
   const existing = input.id ? await getProduct(db, input.id) : null;
 
   if (input.id && !existing) {
@@ -474,7 +481,7 @@ export async function saveProduct(
         productPayload.supplier_phone,
         productPayload.supplier_id,
         input.unit?.trim() || "pcs",
-        input.minimum_stock,
+        minimumStock,
         timestamp,
         id
       );
@@ -504,7 +511,7 @@ export async function saveProduct(
         purchasePrice,
         sellingPrice,
         input.unit?.trim() || "pcs",
-        input.minimum_stock,
+        minimumStock,
         timestamp,
         timestamp
       );
@@ -803,11 +810,21 @@ export async function createSale(
 
   await db.withTransactionAsync(async () => {
     const preparedItems = [];
+    const requestedByProduct = new Map<string, number>();
+    for (const item of input.items) {
+      if (!Number.isFinite(item.quantity) || item.quantity <= 0) {
+        throw new Error("بيانات أحد المنتجات غير صحيحة.");
+      }
+      requestedByProduct.set(
+        item.product_id,
+        (requestedByProduct.get(item.product_id) ?? 0) + item.quantity
+      );
+    }
+
+    const remainingStockByProduct = new Map<string, number>();
 
     for (const item of input.items) {
       if (
-        !Number.isFinite(item.quantity) ||
-        item.quantity <= 0 ||
         !Number.isFinite(item.unit_price) ||
         item.unit_price < 0
       ) {
@@ -820,13 +837,19 @@ export async function createSale(
         throw new Error("أحد المنتجات غير متاح.");
       }
 
-      const stock = await getStockByProduct(db, product.id);
+      const currentStock = remainingStockByProduct.has(product.id)
+        ? remainingStockByProduct.get(product.id)!
+        : await getStockByProduct(db, product.id);
+      const requestedQuantity = requestedByProduct.get(product.id) ?? item.quantity;
 
-      if (item.quantity > stock) {
+      if (!remainingStockByProduct.has(product.id) && requestedQuantity > currentStock) {
         throw new Error(
-          `الكمية المطلوبة من ${product.name} أكبر من المتاح (${stock}).`
+          `الكمية المطلوبة من ${product.name} أكبر من المتاح (${currentStock}).`
         );
       }
+
+      const stock = currentStock;
+      remainingStockByProduct.set(product.id, currentStock - item.quantity);
 
       const lineTotal = item.quantity * item.unit_price;
 
@@ -1017,7 +1040,8 @@ export async function getDashboard(
         CASE
           WHEN m.type='IN' THEN m.quantity
           WHEN m.type='OUT' THEN -m.quantity
-          WHEN m.type='ADJUSTMENT' THEN m.quantity
+          WHEN m.type='ADJUSTMENT'
+            THEN m.quantity * COALESCE(m.adjustment_direction, 1)
           ELSE 0
         END
       ), 0) AS stock
@@ -1033,41 +1057,32 @@ export async function getDashboard(
   tomorrow.setDate(tomorrow.getDate() + 1);
 
   const todaySummary = await db.getFirstAsync<{
-    transactions: number;
+    movements: number;
     salesRevenue: number;
     costOfSales: number;
     unpricedSales: number;
   }>(
     `SELECT
-      COUNT(*) AS transactions,
-      COALESCE(SUM(
-        CASE
-          WHEN type = 'OUT'
-            AND purchase_price IS NOT NULL
-            AND selling_price IS NOT NULL
-          THEN quantity * selling_price
-          ELSE 0
-        END
-      ), 0) AS salesRevenue,
-      COALESCE(SUM(
-        CASE
-          WHEN type = 'OUT'
-            AND purchase_price IS NOT NULL
-            AND selling_price IS NOT NULL
-          THEN quantity * purchase_price
-          ELSE 0
-        END
-      ), 0) AS costOfSales,
-      COALESCE(SUM(
-        CASE
-          WHEN type = 'OUT'
-            AND (purchase_price IS NULL OR selling_price IS NULL)
-          THEN quantity
-          ELSE 0
-        END
-      ), 0) AS unpricedSales
-     FROM stock_movements
-     WHERE created_at >= ? AND created_at < ?`,
+      (SELECT COUNT(*) FROM stock_movements
+       WHERE created_at >= ? AND created_at < ?) AS movements,
+      (SELECT COALESCE(SUM(total), 0) FROM sales
+       WHERE created_at >= ? AND created_at < ?) AS salesRevenue,
+      (SELECT COALESCE(SUM(si.quantity * si.purchase_price), 0)
+       FROM sale_items si
+       INNER JOIN sales s ON s.id = si.sale_id
+       WHERE s.created_at >= ? AND s.created_at < ?) AS costOfSales,
+      (SELECT COALESCE(SUM(
+         CASE WHEN si.purchase_price <= 0 THEN si.quantity ELSE 0 END
+       ), 0)
+       FROM sale_items si
+       INNER JOIN sales s ON s.id = si.sale_id
+       WHERE s.created_at >= ? AND s.created_at < ?) AS unpricedSales`,
+    today.toISOString(),
+    tomorrow.toISOString(),
+    today.toISOString(),
+    tomorrow.toISOString(),
+    today.toISOString(),
+    tomorrow.toISOString(),
     today.toISOString(),
     tomorrow.toISOString()
   );
@@ -1089,7 +1104,7 @@ export async function getDashboard(
     lowStock: stockRows.filter(
       row => row.stock <= row.minimum_stock
     ).length,
-    movementsToday: todaySummary?.transactions ?? 0,
+    movementsToday: todaySummary?.movements ?? 0,
     inventoryCost,
     potentialRevenue,
     todaySalesRevenue,
@@ -1099,7 +1114,6 @@ export async function getDashboard(
     recent: await listMovements(db, 5),
   };
 }
-
 
 export async function deleteSale(
   db: SQLiteDatabase,
