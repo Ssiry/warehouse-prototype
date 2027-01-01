@@ -795,6 +795,7 @@ export async function createSale(
     discount: number;
     items: SaleItemInput[];
     note?: string;
+    stock_reconciliation_status?: "pending" | "synced";
   }
 ) {
   if (!input.items.length) {
@@ -925,14 +926,15 @@ export async function createSale(
       total,
       note: input.note?.trim() || null,
       created_at: timestamp,
+      stock_reconciliation_status: input.stock_reconciliation_status || "pending",
     };
 
     await db.runAsync(
       `INSERT INTO sales (
         id, invoice_number, customer_name,
         customer_address, customer_phone,
-        subtotal, discount, total, note, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        subtotal, discount, total, note, created_at, stock_reconciliation_status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       saleId,
       invoiceNumber,
       customerName,
@@ -942,7 +944,8 @@ export async function createSale(
       input.discount,
       total,
       input.note?.trim() || null,
-      timestamp
+      timestamp,
+      input.stock_reconciliation_status || "pending"
     );
 
     await enqueue(db, "sale", saleId, "create", salePayload);
@@ -1283,7 +1286,7 @@ export async function setSalePdfDriveId(
               COALESCE(customer_address, '') AS customer_address,
               COALESCE(customer_phone, '') AS customer_phone,
               subtotal, discount,
-              total, note, created_at
+              total, note, created_at, stock_reconciliation_status
        FROM sales WHERE id = ?`,
       saleId
     );
@@ -1316,6 +1319,7 @@ export type SaleSummary = {
   created_at: string;
   item_count: number;
   total_quantity: number;
+  stock_reconciliation_status: "pending" | "synced" | "conflict";
 };
 
 export type SaleInvoiceRecord = {
@@ -1329,6 +1333,7 @@ export type SaleInvoiceRecord = {
   subtotal: number;
   discount: number;
   total: number;
+  stock_reconciliation_status: "pending" | "synced" | "conflict";
   items: {
     product_id: string;
     product_name: string;
@@ -1385,7 +1390,7 @@ export async function getSale(
        COALESCE(customer_phone, '') AS customer_phone,
        created_at,
        COALESCE(note, '') AS note,
-       subtotal, discount, total
+       subtotal, discount, total, stock_reconciliation_status
      FROM sales
      WHERE id = ?`,
     saleId

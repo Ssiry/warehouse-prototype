@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
+import * as Crypto from "expo-crypto";
 import * as FileSystem from "expo-file-system/legacy";
 import Constants from "expo-constants";
 import { setSalePdfDriveId } from "../db/repository";
@@ -149,10 +150,14 @@ async function prepareProductPayload(
         extension = (uri.split(".").pop() || "jpg").split("?")[0].toLowerCase();
         mimeType = extension === "png" ? "image/png" : extension === "webp" ? "image/webp" : "image/jpeg";
       }
+      const contentHash = await Crypto.digestStringAsync(
+        Crypto.CryptoDigestAlgorithm.SHA256,
+        base64
+      );
       const uploaded = await callCloud<{ fileId: string }>(idToken, "uploadFile", {
         file: {
           name: productId + "-" + index + "-" + shortHash(uri) + "." + extension,
-          fileKey: "product:" + productId + ":" + index + ":" + shortHash(uri),
+          fileKey: "product:" + productId + ":" + index + ":" + contentHash,
           mimeType, base64, kind: "product",
         },
       });
@@ -375,15 +380,14 @@ async function applyChange(db: SQLiteDatabase, idToken: string, change: CloudCha
       return;
     }
     await db.runAsync(
-      "INSERT INTO sales (id,invoice_number,customer_name,customer_address,customer_phone,subtotal,discount,total,note,created_at,pdf_drive_id,sync_status) " +
-      "VALUES (?,?,?,?,?,?,?,?,?,?,?,'synced') ON CONFLICT(id) DO UPDATE SET " +
-      "invoice_number=excluded.invoice_number,customer_name=excluded.customer_name,subtotal=excluded.subtotal," +
-      "discount=excluded.discount,total=excluded.total,note=excluded.note," +
-      "customer_address=excluded.customer_address,customer_phone=excluded.customer_phone,pdf_drive_id=excluded.pdf_drive_id,sync_status='synced'",
+      "INSERT INTO sales (id,invoice_number,customer_name,customer_address,customer_phone,subtotal,discount,total,note,created_at,pdf_drive_id,sync_status,stock_reconciliation_status) " +
+      "VALUES (?,?,?,?,?,?,?,?,?,?,?,'synced',?) ON CONFLICT(id) DO UPDATE SET " +
+      "pdf_drive_id=COALESCE(excluded.pdf_drive_id,sales.pdf_drive_id),sync_status='synced'",
       String(v("id", change.entityId)), String(v("invoice_number", "")), String(v("customer_name", "عميل نقدي")),
       String(v("customer_address", "")), String(v("customer_phone", "")),
       Number(v("subtotal", 0)), Number(v("discount", 0)), Number(v("total", 0)), v("note"),
-      String(v("created_at", new Date().toISOString())), v("pdf_drive_id")
+      String(v("created_at", new Date().toISOString())), v("pdf_drive_id"),
+      String(v("stock_reconciliation_status", "synced"))
     );
     return;
   }
@@ -407,6 +411,37 @@ async function applyChanges(db: SQLiteDatabase, idToken: string, changes: CloudC
   });
 }
 
+async function applyStockReconciliation(db: SQLiteDatabase, conflictProductIds: string[]) {
+  await db.withTransactionAsync(async () => {
+    if (conflictProductIds.length) {
+      const marks = conflictProductIds.map(() => "?").join(",");
+      await db.runAsync(
+        `UPDATE sales SET stock_reconciliation_status='conflict'
+         WHERE id IN (SELECT DISTINCT sale_id FROM sale_items WHERE product_id IN (${marks}))`,
+        ...conflictProductIds
+      );
+      await db.runAsync(
+        `UPDATE sales SET stock_reconciliation_status='synced'
+         WHERE stock_reconciliation_status='conflict'
+           AND id NOT IN (SELECT DISTINCT sale_id FROM sale_items WHERE product_id IN (${marks}))
+           AND NOT EXISTS (SELECT 1 FROM sync_queue q WHERE q.entity_type='sale' AND q.entity_id=sales.id AND q.status='pending')`,
+        ...conflictProductIds
+      );
+    } else {
+      await db.runAsync(
+        `UPDATE sales SET stock_reconciliation_status='synced'
+         WHERE stock_reconciliation_status IN ('pending','conflict')
+           AND NOT EXISTS (SELECT 1 FROM sync_queue q WHERE q.entity_type='sale' AND q.entity_id=sales.id AND q.status='pending')`
+      );
+    }
+    await db.runAsync(
+      `UPDATE sales SET stock_reconciliation_status='synced'
+       WHERE stock_reconciliation_status='pending'
+         AND NOT EXISTS (SELECT 1 FROM sync_queue q WHERE q.entity_type='sale' AND q.entity_id=sales.id AND q.status='pending')`
+    );
+  });
+}
+
 async function pullAllChanges(
   db: SQLiteDatabase,
   authToken: string,
@@ -422,9 +457,11 @@ async function pullAllChanges(
       changes: CloudChange[];
       cursor: number;
       hasMore: boolean;
+      stockConflictProductIds?: string[];
     }>(authToken, "sync", { events: [], cursor, deviceId: currentDevice });
 
     await applyChanges(db, authToken, result.changes);
+    await applyStockReconciliation(db, result.stockConflictProductIds || []);
     downloaded += result.changes.length;
     cursor = result.cursor;
     hasMore = result.hasMore;

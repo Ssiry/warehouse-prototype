@@ -14,6 +14,7 @@ import { router } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { Minus, Plus, Trash2, X, ShoppingBag, ShoppingBasket, LucideShoppingCartMinus } from "lucide-react-native";
 import { createSale } from "../../src/db/repository";
+import { useGoogleSync } from "../../src/sync/GoogleSyncProvider";
 import { colors } from "../../src/theme";
 import { generateSaleInvoice } from "../../src/utils/invoicePdf";
 import { goBackOrReplace } from "../../src/utils/navigation";
@@ -23,6 +24,7 @@ import { Header } from "../../src/ui";
 
 export default function SaleCartScreen() {
     const db = useSQLiteContext();
+    const { online } = useGoogleSync();
     const cart = useCartStore((state) => state.cart);
     const setCart = useCartStore((state) => state.setCart);
     const clearCart = useCartStore((state) => state.clearCart);
@@ -102,6 +104,7 @@ export default function SaleCartScreen() {
                 customer_phone: customerPhone,
                 discount,
                 note,
+                stock_reconciliation_status: "pending",
                 items: cart.map(item => ({
                     product_id: item.product_id,
                     quantity: item.quantity,
@@ -279,6 +282,13 @@ export default function SaleCartScreen() {
                                 </View>
                             </View>
 
+                            {!online && (
+                                <View style={{ padding: 12, marginBottom: 12, borderRadius: 10, backgroundColor: "#FFF4DF" }}>
+                                    <Text style={{ color: "#8A4B08", textAlign: "right", fontWeight: "600" }}>
+                                        أنت غير متصل الآن. سيُحفظ البيع على هذا الجهاز، وستظهر حالة المخزون بانتظار المزامنة. قد يحدث تعارض إذا باع جهاز آخر الكمية نفسها.
+                                    </Text>
+                                </View>
+                            )}
                             <Pressable
                                 style={[
                                     styles.primaryButton,

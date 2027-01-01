@@ -23,6 +23,7 @@ import {
   listSuppliers,
   type Supplier,
 } from "../../src/db/repository";
+import { seedWarehouseTestData } from "../../src/db/seedTestData";
 import { colors } from "../../src/theme";
 import { Header } from "../../src/ui";
 
@@ -67,6 +68,37 @@ export default function SettingsScreen() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const addTestData = async () => {
+    if (saving) return;
+    Alert.alert(
+      "إضافة بيانات تجريبية",
+      "سيتم إنشاء منتجات وموردين وحركات مخزون وفاتورة تجريبية. هذه البيانات ستدخل في قائمة المزامنة السحابية، لذلك استخدمها للاختبار فقط.",
+      [
+        { text: "إلغاء", style: "cancel" },
+        {
+          text: "إضافة البيانات",
+          onPress: async () => {
+            setSaving(true);
+            try {
+              const result = await seedWarehouseTestData(db);
+              Alert.alert(
+                "تم إنشاء البيانات التجريبية",
+                `${result.products} منتجات، ${result.categories} فئات، ${result.suppliers} موردين، وفاتورة تجريبية.\n\nمنتج اختبار التعارض: ${result.conflictProductSku} (رصيده 5 وحدات).`
+              );
+            } catch (error) {
+              Alert.alert(
+                "تعذر إنشاء البيانات",
+                error instanceof Error ? error.message : "حاول مرة أخرى."
+              );
+            } finally {
+              setSaving(false);
+            }
+          },
+        },
+      ]
+    );
   };
 
   const confirmDelete = (supplier: Supplier) => {
@@ -147,6 +179,27 @@ export default function SettingsScreen() {
             </View>
           </Pressable>
 
+
+          {__DEV__ && (
+            <>
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionTitle}>بيانات الاختبار</Text>
+              </View>
+              <Pressable
+                style={styles.settingRow}
+                onPress={addTestData}
+                disabled={saving}
+              >
+                <View style={styles.settingIcon}>
+                  <Truck size={21} color={colors.primary} />
+                </View>
+                <View style={styles.settingText}>
+                  <Text style={styles.settingTitle}>إنشاء بيانات تجريبية</Text>
+                  <Text style={styles.settingSubtitle}>إضافة 8 منتجات ومخزون وفاتورة لاختبار التطبيق والمزامنة (نسخة التطوير فقط)</Text>
+                </View>
+              </Pressable>
+            </>
+          )}
 
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>المزامنة بالانترنت</Text>

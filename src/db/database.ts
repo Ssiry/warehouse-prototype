@@ -84,7 +84,8 @@ export async function initializeDatabase(db: SQLiteDatabase) {
       note TEXT,
       created_at TEXT NOT NULL,
       sync_status TEXT NOT NULL DEFAULT 'pending',
-      pdf_drive_id TEXT
+      pdf_drive_id TEXT,
+      stock_reconciliation_status TEXT NOT NULL DEFAULT 'synced'
     );
 
     CREATE TABLE IF NOT EXISTS sale_items (
@@ -147,6 +148,12 @@ export async function initializeDatabase(db: SQLiteDatabase) {
   if (!saleColumns.some(column => column.name === "customer_phone")) {
     await db.execAsync(
       "ALTER TABLE sales ADD COLUMN customer_phone TEXT NOT NULL DEFAULT '';"
+    );
+  }
+
+  if (!saleColumns.some(column => column.name === "stock_reconciliation_status")) {
+    await db.execAsync(
+      "ALTER TABLE sales ADD COLUMN stock_reconciliation_status TEXT NOT NULL DEFAULT 'synced';"
     );
   }
 

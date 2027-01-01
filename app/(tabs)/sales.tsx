@@ -118,6 +118,16 @@ export default function SalesScreen() {
 
             <View style={styles.cardDivider} />
 
+            {item.stock_reconciliation_status === "pending" && (
+                <Text style={{ color: colors.primary, textAlign: "right", marginBottom: 8, fontWeight: "600" }}>
+                    بانتظار مزامنة المخزون
+                </Text>
+            )}
+            {item.stock_reconciliation_status === "conflict" && (
+                <Text style={{ color: colors.danger, textAlign: "right", marginBottom: 8, fontWeight: "600" }}>
+                    تعارض مخزون — راجع الكميات
+                </Text>
+            )}
             <View style={styles.cardBottom}>
                 <View style={styles.dateInfo}>
                     <Text style={styles.dateText}>

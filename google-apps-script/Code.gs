@@ -467,7 +467,8 @@ function sync_(events, cursor, deviceId) {
     changes: changes,
     cursor: rowCount > 0 ? endRow - 1 : cursor,
     acknowledged: events.map(function (event) { return String(event.id || ""); }).filter(Boolean),
-    hasMore: endRow < lastRow
+    hasMore: endRow < lastRow,
+    stockConflictProductIds: getStockConflictProductIds_(spreadsheet)
   };
 }
 
@@ -648,4 +649,39 @@ function safeJson_(value) {
 function json_(value) {
   return ContentService.createTextOutput(JSON.stringify(value))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+
+function getStockConflictProductIds_(spreadsheet) {
+  const table = TABLES.movement;
+  const sheet = spreadsheet.getSheetByName(table.sheet);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+
+  const headers = table.headers;
+  const productIndex = headers.indexOf("product_id");
+  const typeIndex = headers.indexOf("type");
+  const quantityIndex = headers.indexOf("quantity");
+  const directionIndex = headers.indexOf("adjustment_direction");
+
+  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, headers.length).getValues();
+  const balances = {};
+
+  rows.forEach(function (row) {
+    const id = String(row[productIndex] || "");
+    const type = String(row[typeIndex] || "");
+    const quantity = Number(row[quantityIndex] || 0);
+    const direction = Number(directionIndex >= 0 ? row[directionIndex] : 1) || 1;
+
+    if (!id || !Number.isFinite(quantity)) return;
+
+    const delta = type === "IN" ? quantity :
+      type === "OUT" ? -quantity :
+      type === "ADJUSTMENT" ? quantity * direction : 0;
+
+    balances[id] = (balances[id] || 0) + delta;
+  });
+
+  return Object.keys(balances).filter(function (id) {
+    return balances[id] < -0.000001;
+  });
 }
