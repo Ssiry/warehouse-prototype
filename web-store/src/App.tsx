@@ -86,7 +86,7 @@ function ProductsPage({ catalog }: { catalog: StoreCatalog }) {
   const [category, setCategory] = useState(params.get("category") || "All");
   const products = useMemo(() => catalog.products.filter(p =>
     (category === "All" || p.category === category) &&
-    (p.name.toLowerCase().includes(query.toLowerCase()) || p.sku.toLowerCase().includes(query.toLowerCase()))
+    (p.name.toLowerCase().includes(query.toLowerCase()) || (p.sku || "").toLowerCase().includes(query.toLowerCase()))
   ), [catalog.products, category, query]);
   return <main className="page-main"><div className="container">
     <div className="page-intro"><span className="eyebrow">The collection</span><h1>Find something<br /><em>worth discovering.</em></h1><p>Browse our published products and explore the details.</p></div>
