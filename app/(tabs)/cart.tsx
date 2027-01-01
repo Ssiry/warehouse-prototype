@@ -282,6 +282,13 @@ export default function SaleCartScreen() {
                                 </View>
                             </View>
 
+                            {!online && (
+                                <View style={{ padding: 12, marginBottom: 12, borderRadius: 10, backgroundColor: "#FFF4DF" }}>
+                                    <Text style={{ color: "#8A4B08", textAlign: "right", fontWeight: "600" }}>
+                                        أنت غير متصل الآن. سيُحفظ البيع على هذا الجهاز، وستظهر حالة المخزون بانتظار المزامنة. قد يحدث تعارض إذا باع جهاز آخر الكمية نفسها.
+                                    </Text>
+                                </View>
+                            )}
                             <Pressable
                                 style={[
                                     styles.primaryButton,
