@@ -506,6 +506,16 @@ function applyRecord_(entityType, operation, payload) {
       const incomingUpdatedAt = String(payload.updated_at || "");
       if (cloudUpdatedAt && incomingUpdatedAt && cloudUpdatedAt > incomingUpdatedAt) return;
     }
+    if (entityType === "product") {
+      // Older warehouse app versions do not know storefront fields.
+      // Preserve those values when an older client syncs an existing product.
+      ["store_published", "store_description", "store_featured", "store_image_urls"].forEach(function (field) {
+        const column = headers.indexOf(field);
+        if (column >= 0 && payload[field] === undefined) {
+          row[column] = sheet.getRange(targetRow, column + 1).getValue();
+        }
+      });
+    }
     sheet.getRange(targetRow, 1, 1, headers.length).setValues([row]);
   } else {
     sheet.appendRow(row);
