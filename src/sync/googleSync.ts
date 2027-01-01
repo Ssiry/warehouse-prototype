@@ -347,8 +347,8 @@ async function applyChange(db: SQLiteDatabase, idToken: string, change: CloudCha
       localPhotos[0] || null, photosJson, String(v("supplier_name", "")), String(v("supplier_address", "")), String(v("supplier_phone", "")), v("supplier_id"),
       Number(v("purchase_price", 0)), Number(v("selling_price", 0)), String(v("unit", "pcs")),
       Number(v("minimum_stock", 0)), Number(v("is_active", 1)),
-      Number(v("store_published", 0)), String(v("store_description", "")),
-      Number(v("store_featured", 0)), String(v("store_image_urls", "[]")),
+      Number(v("store_published", 0) ?? 0), String(v("store_description", "") ?? ""),
+      Number(v("store_featured", 0) ?? 0), String(v("store_image_urls", "[]") ?? "[]"),
       String(v("created_at", new Date().toISOString())), String(v("updated_at", new Date().toISOString())),
       hasStorePublished ? 1 : 0, hasStoreDescription ? 1 : 0,
       hasStoreFeatured ? 1 : 0, hasStoreImageUrls ? 1 : 0
