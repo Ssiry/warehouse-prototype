@@ -397,6 +397,37 @@ async function applyChanges(db: SQLiteDatabase, idToken: string, changes: CloudC
   });
 }
 
+async function applyStockReconciliation(db: SQLiteDatabase, conflictProductIds: string[]) {
+  await db.withTransactionAsync(async () => {
+    if (conflictProductIds.length) {
+      const marks = conflictProductIds.map(() => "?").join(",");
+      await db.runAsync(
+        `UPDATE sales SET stock_reconciliation_status='conflict'
+         WHERE id IN (SELECT DISTINCT sale_id FROM sale_items WHERE product_id IN (${marks}))`,
+        ...conflictProductIds
+      );
+      await db.runAsync(
+        `UPDATE sales SET stock_reconciliation_status='synced'
+         WHERE stock_reconciliation_status='conflict'
+           AND id NOT IN (SELECT DISTINCT sale_id FROM sale_items WHERE product_id IN (${marks}))
+           AND NOT EXISTS (SELECT 1 FROM sync_queue q WHERE q.entity_type='sale' AND q.entity_id=sales.id AND q.status='pending')`,
+        ...conflictProductIds
+      );
+    } else {
+      await db.runAsync(
+        `UPDATE sales SET stock_reconciliation_status='synced'
+         WHERE stock_reconciliation_status IN ('pending','conflict')
+           AND NOT EXISTS (SELECT 1 FROM sync_queue q WHERE q.entity_type='sale' AND q.entity_id=sales.id AND q.status='pending')`
+      );
+    }
+    await db.runAsync(
+      `UPDATE sales SET stock_reconciliation_status='synced'
+       WHERE stock_reconciliation_status='pending'
+         AND NOT EXISTS (SELECT 1 FROM sync_queue q WHERE q.entity_type='sale' AND q.entity_id=sales.id AND q.status='pending')`
+    );
+  });
+}
+
 async function pullAllChanges(
   db: SQLiteDatabase,
   authToken: string,
@@ -412,9 +443,11 @@ async function pullAllChanges(
       changes: CloudChange[];
       cursor: number;
       hasMore: boolean;
+      stockConflictProductIds?: string[];
     }>(authToken, "sync", { events: [], cursor, deviceId: currentDevice });
 
     await applyChanges(db, authToken, result.changes);
+    await applyStockReconciliation(db, result.stockConflictProductIds || []);
     downloaded += result.changes.length;
     cursor = result.cursor;
     hasMore = result.hasMore;
