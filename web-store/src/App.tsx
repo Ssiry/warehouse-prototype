@@ -4,8 +4,10 @@ import { loadCatalog } from "./catalog";
 import type { StoreCatalog, StoreProduct } from "./types";
 
 const emptyCatalog: StoreCatalog = { products: [], categories: [] };
+const STORE_NAME = import.meta.env.VITE_STORE_NAME?.trim() || "Warehouse Store";
+const CURRENCY_CODE = import.meta.env.VITE_CURRENCY_CODE?.trim() || "EGP";
 const money = (value: number) => new Intl.NumberFormat("en-EG", {
-  style: "currency", currency: "EGP", maximumFractionDigits: 2,
+  style: "currency", currency: CURRENCY_CODE, maximumFractionDigits: 2,
 }).format(value);
 
 function Header() {
@@ -13,7 +15,7 @@ function Header() {
   return <header className="site-header">
     <div className="container nav-wrap">
       <Link to="/" className="brand" onClick={() => setMenuOpen(false)}>
-        <span className="brand-mark">W</span><span>WAREHOUSE<span className="brand-sub">STORE</span></span>
+        <span className="brand-mark">{STORE_NAME.charAt(0).toUpperCase()}</span><span>{STORE_NAME.toUpperCase()}</span>
       </Link>
       <button className="menu-toggle" aria-label="Toggle navigation" onClick={() => setMenuOpen(!menuOpen)}>☰</button>
       <nav className={menuOpen ? "nav-links open" : "nav-links"}>
@@ -104,7 +106,7 @@ function ProductPage({ catalog, loading }: { catalog: StoreCatalog; loading: boo
 }
 
 function Footer() {
-  return <footer className="site-footer"><div className="container footer-main"><Link to="/" className="brand footer-brand"><span className="brand-mark">W</span><span>WAREHOUSE<span className="brand-sub">STORE</span></span></Link><p>A considered collection.<br />A better way to discover.</p><div className="footer-links"><Link to="/products">Products</Link><a href="/#about">Our story</a><a href="/#about">About the store</a></div></div><div className="container footer-bottom"><span>© {new Date().getFullYear()} Warehouse Store</span><span>Made for discovery.</span></div></footer>;
+  return <footer className="site-footer"><div className="container footer-main"><Link to="/" className="brand footer-brand"><span className="brand-mark">{STORE_NAME.charAt(0).toUpperCase()}</span><span>{STORE_NAME.toUpperCase()}</span></Link><p>A considered collection.<br />A better way to discover.</p><div className="footer-links"><Link to="/products">Products</Link><a href="/#about">Our story</a><a href="/#about">About the store</a></div></div><div className="container footer-bottom"><span>© {new Date().getFullYear()} {STORE_NAME}</span><span>Made for discovery.</span></div></footer>;
 }
 
 export default function App() {
@@ -112,6 +114,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   useEffect(() => {
+    document.title = `${STORE_NAME} — Discover Something Good`;
     loadCatalog().then(setCatalog).catch(e => setError(e instanceof Error ? e.message : "Catalog unavailable.")).finally(() => setLoading(false));
   }, []);
   return <><Header />{loading && <div className="loading-bar" />}<Routes>
