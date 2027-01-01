@@ -103,7 +103,7 @@ function ProductPage({ catalog }: { catalog: StoreCatalog }) {
 }
 
 function Footer() {
-  return <footer className="site-footer"><div className="container footer-main"><Link to="/" className="brand footer-brand"><span className="brand-mark">W</span><span>WAREHOUSE<span className="brand-sub">STORE</span></span></Link><p>A considered collection.<br />A better way to discover.</p><div className="footer-links"><Link to="/products">Products</Link><a href="/#about">Our story</a><a href="mailto:hello@example.com">Contact</a></div></div><div className="container footer-bottom"><span>© {new Date().getFullYear()} Warehouse Store</span><span>Made for discovery.</span></div></footer>;
+  return <footer className="site-footer"><div className="container footer-main"><Link to="/" className="brand footer-brand"><span className="brand-mark">W</span><span>WAREHOUSE<span className="brand-sub">STORE</span></span></Link><p>A considered collection.<br />A better way to discover.</p><div className="footer-links"><Link to="/products">Products</Link><a href="/#about">Our story</a><a href="/#about">About the store</a></div></div><div className="container footer-bottom"><span>© {new Date().getFullYear()} Warehouse Store</span><span>Made for discovery.</span></div></footer>;
 }
 
 export default function App() {
