@@ -244,16 +244,18 @@ export async function createCategory(
     created_at: now(),
   };
 
-  await db.runAsync(
-    `INSERT INTO categories (id, name, normalized_name, created_at)
-     VALUES (?, ?, ?, ?)`,
-    category.id,
-    category.name,
-    category.normalized_name,
-    category.created_at
-  );
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      `INSERT INTO categories (id, name, normalized_name, created_at)
+       VALUES (?, ?, ?, ?)`,
+      category.id,
+      category.name,
+      category.normalized_name,
+      category.created_at
+    );
 
-  await enqueue(db, "category", category.id, "create", category);
+    await enqueue(db, "category", category.id, "create", category);
+  });
 
   return category;
 }
@@ -369,6 +371,11 @@ export async function saveProduct(
     throw new Error("Initial quantity must be a valid non-negative number.");
   }
 
+  const minimumStock = Number(input.minimum_stock);
+  if (!Number.isFinite(minimumStock) || minimumStock < 0) {
+    throw new Error("Minimum stock must be a valid non-negative number.");
+  }
+
   const existing = input.id ? await getProduct(db, input.id) : null;
 
   if (input.id && !existing) {
@@ -474,7 +481,7 @@ export async function saveProduct(
         productPayload.supplier_phone,
         productPayload.supplier_id,
         input.unit?.trim() || "pcs",
-        input.minimum_stock,
+        minimumStock,
         timestamp,
         id
       );
@@ -504,7 +511,7 @@ export async function saveProduct(
         purchasePrice,
         sellingPrice,
         input.unit?.trim() || "pcs",
-        input.minimum_stock,
+        minimumStock,
         timestamp,
         timestamp
       );
