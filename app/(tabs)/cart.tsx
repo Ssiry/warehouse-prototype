@@ -104,7 +104,7 @@ export default function SaleCartScreen() {
                 customer_phone: customerPhone,
                 discount,
                 note,
-                stock_reconciliation_status: online ? "synced" : "pending",
+                stock_reconciliation_status: "pending",
                 items: cart.map(item => ({
                     product_id: item.product_id,
                     quantity: item.quantity,
