@@ -1040,7 +1040,8 @@ export async function getDashboard(
         CASE
           WHEN m.type='IN' THEN m.quantity
           WHEN m.type='OUT' THEN -m.quantity
-          WHEN m.type='ADJUSTMENT' THEN m.quantity
+          WHEN m.type='ADJUSTMENT'
+            THEN m.quantity * COALESCE(m.adjustment_direction, 1)
           ELSE 0
         END
       ), 0) AS stock
@@ -1056,41 +1057,32 @@ export async function getDashboard(
   tomorrow.setDate(tomorrow.getDate() + 1);
 
   const todaySummary = await db.getFirstAsync<{
-    transactions: number;
+    movements: number;
     salesRevenue: number;
     costOfSales: number;
     unpricedSales: number;
   }>(
     `SELECT
-      COUNT(*) AS transactions,
-      COALESCE(SUM(
-        CASE
-          WHEN type = 'OUT'
-            AND purchase_price IS NOT NULL
-            AND selling_price IS NOT NULL
-          THEN quantity * selling_price
-          ELSE 0
-        END
-      ), 0) AS salesRevenue,
-      COALESCE(SUM(
-        CASE
-          WHEN type = 'OUT'
-            AND purchase_price IS NOT NULL
-            AND selling_price IS NOT NULL
-          THEN quantity * purchase_price
-          ELSE 0
-        END
-      ), 0) AS costOfSales,
-      COALESCE(SUM(
-        CASE
-          WHEN type = 'OUT'
-            AND (purchase_price IS NULL OR selling_price IS NULL)
-          THEN quantity
-          ELSE 0
-        END
-      ), 0) AS unpricedSales
-     FROM stock_movements
-     WHERE created_at >= ? AND created_at < ?`,
+      (SELECT COUNT(*) FROM stock_movements
+       WHERE created_at >= ? AND created_at < ?) AS movements,
+      (SELECT COALESCE(SUM(total), 0) FROM sales
+       WHERE created_at >= ? AND created_at < ?) AS salesRevenue,
+      (SELECT COALESCE(SUM(si.quantity * si.purchase_price), 0)
+       FROM sale_items si
+       INNER JOIN sales s ON s.id = si.sale_id
+       WHERE s.created_at >= ? AND s.created_at < ?) AS costOfSales,
+      (SELECT COALESCE(SUM(
+         CASE WHEN si.purchase_price <= 0 THEN si.quantity ELSE 0 END
+       ), 0)
+       FROM sale_items si
+       INNER JOIN sales s ON s.id = si.sale_id
+       WHERE s.created_at >= ? AND s.created_at < ?) AS unpricedSales`,
+    today.toISOString(),
+    tomorrow.toISOString(),
+    today.toISOString(),
+    tomorrow.toISOString(),
+    today.toISOString(),
+    tomorrow.toISOString(),
     today.toISOString(),
     tomorrow.toISOString()
   );
@@ -1112,7 +1104,7 @@ export async function getDashboard(
     lowStock: stockRows.filter(
       row => row.stock <= row.minimum_stock
     ).length,
-    movementsToday: todaySummary?.transactions ?? 0,
+    movementsToday: todaySummary?.movements ?? 0,
     inventoryCost,
     potentialRevenue,
     todaySalesRevenue,
@@ -1122,7 +1114,6 @@ export async function getDashboard(
     recent: await listMovements(db, 5),
   };
 }
-
 
 export async function deleteSale(
   db: SQLiteDatabase,
