@@ -60,7 +60,8 @@ export function loadCatalog(): Promise<StoreCatalog> {
   }
 
   return new Promise((resolve, reject) => {
-    const callbackName = "__warehouseCatalogCallback";
+    const callbackName = `__warehouseCatalogCallback_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    const callbacks = window as unknown as Record<string, ((payload: unknown) => void) | undefined>;
     const script = document.createElement("script");
     const separator = API_URL.includes("?") ? "&" : "?";
     const timeout = window.setTimeout(() => {
@@ -70,11 +71,11 @@ export function loadCatalog(): Promise<StoreCatalog> {
 
     const cleanup = () => {
       window.clearTimeout(timeout);
-      delete window[callbackName];
+      delete callbacks[callbackName];
       script.remove();
     };
 
-    window[callbackName] = (payload) => {
+    callbacks[callbackName] = (payload) => {
       cleanup();
       try {
         resolve(normalizeCatalog(payload));
