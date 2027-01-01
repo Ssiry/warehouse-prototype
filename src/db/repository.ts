@@ -810,11 +810,21 @@ export async function createSale(
 
   await db.withTransactionAsync(async () => {
     const preparedItems = [];
+    const requestedByProduct = new Map<string, number>();
+    for (const item of input.items) {
+      if (!Number.isFinite(item.quantity) || item.quantity <= 0) {
+        throw new Error("بيانات أحد المنتجات غير صحيحة.");
+      }
+      requestedByProduct.set(
+        item.product_id,
+        (requestedByProduct.get(item.product_id) ?? 0) + item.quantity
+      );
+    }
+
+    const remainingStockByProduct = new Map<string, number>();
 
     for (const item of input.items) {
       if (
-        !Number.isFinite(item.quantity) ||
-        item.quantity <= 0 ||
         !Number.isFinite(item.unit_price) ||
         item.unit_price < 0
       ) {
@@ -827,13 +837,19 @@ export async function createSale(
         throw new Error("أحد المنتجات غير متاح.");
       }
 
-      const stock = await getStockByProduct(db, product.id);
+      const currentStock = remainingStockByProduct.has(product.id)
+        ? remainingStockByProduct.get(product.id)!
+        : await getStockByProduct(db, product.id);
+      const requestedQuantity = requestedByProduct.get(product.id) ?? item.quantity;
 
-      if (item.quantity > stock) {
+      if (!remainingStockByProduct.has(product.id) && requestedQuantity > currentStock) {
         throw new Error(
-          `الكمية المطلوبة من ${product.name} أكبر من المتاح (${stock}).`
+          `الكمية المطلوبة من ${product.name} أكبر من المتاح (${currentStock}).`
         );
       }
+
+      const stock = currentStock;
+      remainingStockByProduct.set(product.id, currentStock - item.quantity);
 
       const lineTotal = item.quantity * item.unit_price;
 
