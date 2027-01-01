@@ -523,6 +523,9 @@ function applyRecord_(entityType, operation, payload) {
   } else {
     sheet.appendRow(row);
   }
+  if (entityType === "product" || entityType === "movement") {
+    CacheService.getScriptCache().remove("public_catalog_v1");
+  }
 }
 
 function deleteRecord_(entityType, id) {
@@ -533,6 +536,9 @@ function deleteRecord_(entityType, id) {
   const spreadsheet = SpreadsheetApp.openById(spreadsheetId);
   if (entityType === "sale") deleteRowsByValue_(spreadsheet.getSheetByName("SaleItems"), 2, id);
   deleteRowsByValue_(spreadsheet.getSheetByName(table.sheet), 1, id);
+  if (entityType === "product" || entityType === "movement") {
+    CacheService.getScriptCache().remove("public_catalog_v1");
+  }
 }
 
 function deleteRowsByValue_(sheet, column, value) {
