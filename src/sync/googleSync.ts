@@ -152,7 +152,7 @@ async function prepareProductPayload(
       const uploaded = await callCloud<{ fileId: string }>(idToken, "uploadFile", {
         file: {
           name: productId + "-" + index + "-" + shortHash(uri) + "." + extension,
-          fileKey: "product:" + productId + ":" + index + ":" + shortHash(uri),
+          fileKey: "product:" + productId + ":" + index + ":" + shortHash(base64),
           mimeType, base64, kind: "product",
         },
       });
