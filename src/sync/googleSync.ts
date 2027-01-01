@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from "expo-sqlite";
 import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
+import * as Crypto from "expo-crypto";
 import * as FileSystem from "expo-file-system/legacy";
 import Constants from "expo-constants";
 import { setSalePdfDriveId } from "../db/repository";
@@ -149,10 +150,14 @@ async function prepareProductPayload(
         extension = (uri.split(".").pop() || "jpg").split("?")[0].toLowerCase();
         mimeType = extension === "png" ? "image/png" : extension === "webp" ? "image/webp" : "image/jpeg";
       }
+      const contentHash = await Crypto.digestStringAsync(
+        Crypto.CryptoDigestAlgorithm.SHA256,
+        base64
+      );
       const uploaded = await callCloud<{ fileId: string }>(idToken, "uploadFile", {
         file: {
           name: productId + "-" + index + "-" + shortHash(uri) + "." + extension,
-          fileKey: "product:" + productId + ":" + index + ":" + shortHash(base64),
+          fileKey: "product:" + productId + ":" + index + ":" + contentHash,
           mimeType, base64, kind: "product",
         },
       });
