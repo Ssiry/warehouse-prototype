@@ -114,7 +114,7 @@ export default function ProductFormScreen() {
           setStorePublished(product.store_published === 1);
           setStoreFeatured(product.store_featured === 1);
           setStoreDescription(product.store_description ?? "");
-          try { setStoreImageUrls(JSON.parse(product.store_image_urls || "[]").join("\\n")); } catch { setStoreImageUrls(""); }
+          try { setStoreImageUrls(JSON.parse(product.store_image_urls || "[]").join(String.fromCharCode(10))); } catch { setStoreImageUrls(""); }
           setPhotos(getProductPhotos(product));
         } else {
           const generated = await generateBarcode(db);
@@ -386,7 +386,7 @@ export default function ProductFormScreen() {
         store_published: storePublished,
         store_featured: storeFeatured,
         store_description: storeDescription.trim(),
-        store_image_urls: storeImageUrls.split(/[\\n,]+/).map((url) => url.trim()).filter(Boolean),
+        store_image_urls: storeImageUrls.split(String.fromCharCode(10)).flatMap((line) => line.split(",")).map((url) => url.trim()).filter(Boolean),
       });
       if (id) {
         await setProductStock(db, savedProductId, target);
