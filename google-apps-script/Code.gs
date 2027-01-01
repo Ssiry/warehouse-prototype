@@ -162,7 +162,7 @@ function publicCatalog_() {
     categories: Object.keys(categories).sort(),
     updatedAt: new Date().toISOString()
   };
-  cache.put("public_catalog_v1", JSON.stringify(result), 60);
+  try { cache.put("public_catalog_v1", JSON.stringify(result), 60); } catch (_) { /* Large catalogs can exceed the cache item limit. */ }
   return result;
 }
 
