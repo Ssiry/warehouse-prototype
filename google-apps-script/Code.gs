@@ -366,13 +366,39 @@ function applyRecord_(entityType, operation, payload) {
     if (found) targetRow = found.getRow();
   }
   if (targetRow > 0) {
-    if (entityType === "product") {
-      const updatedColumn = headers.indexOf("updated_at") + 1;
-      const cloudUpdatedAt = String(sheet.getRange(targetRow, updatedColumn).getValue() || "");
+    const existingRow = sheet.getRange(targetRow, 1, 1, headers.length).getValues()[0];
+    const column = function (name) { return headers.indexOf(name); };
+
+    // Products and suppliers are editable records. Keep the newest version
+    // when an older device performs its one-time snapshot merge.
+    if (entityType === "product" || entityType === "supplier") {
+      const updatedIndex = column("updated_at");
+      const cloudUpdatedAt = String(existingRow[updatedIndex] || "");
       const incomingUpdatedAt = String(payload.updated_at || "");
       if (cloudUpdatedAt && incomingUpdatedAt && cloudUpdatedAt > incomingUpdatedAt) return;
+      if (cloudUpdatedAt && !incomingUpdatedAt) return;
+      sheet.getRange(targetRow, 1, 1, headers.length).setValues([row]);
+      return;
     }
-    sheet.getRange(targetRow, 1, 1, headers.length).setValues([row]);
+
+    // Categories, movements, sale items, and sale creation data are treated
+    // as immutable. A stale device snapshot must not rewrite their history.
+    // A sale may only gain its Drive PDF reference after initial creation.
+    if (entityType === "sale") {
+      const pdfIndex = column("pdf_drive_id");
+      const incomingFileId = String(payload.pdf_drive_id || "");
+      const existingFileId = String(existingRow[pdfIndex] || "");
+      if (incomingFileId && incomingFileId !== existingFileId) {
+        existingRow[pdfIndex] = incomingFileId;
+        const urlIndex = column("pdf_drive_url");
+        if (urlIndex >= 0) {
+          existingRow[urlIndex] = "https://drive.google.com/file/d/" + incomingFileId + "/view";
+        }
+        sheet.getRange(targetRow, 1, 1, headers.length).setValues([existingRow]);
+      }
+      return;
+    }
+    return;
   } else {
     sheet.appendRow(row);
   }
