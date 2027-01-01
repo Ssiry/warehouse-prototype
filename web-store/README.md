@@ -22,5 +22,3 @@ The site requests `action=publicCatalog` through JSONP because Apps Script Conte
 
 Product images must only be returned when they have intentionally been made public for storefront use. Do not expose private Drive file IDs or private image URLs.
 
-
-The website build is checked by the `Web Storefront` GitHub Actions workflow when storefront files change.
