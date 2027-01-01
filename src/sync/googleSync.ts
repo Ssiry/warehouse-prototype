@@ -369,9 +369,7 @@ async function applyChange(db: SQLiteDatabase, idToken: string, change: CloudCha
     await db.runAsync(
       "INSERT INTO sales (id,invoice_number,customer_name,customer_address,customer_phone,subtotal,discount,total,note,created_at,pdf_drive_id,sync_status) " +
       "VALUES (?,?,?,?,?,?,?,?,?,?,?,'synced') ON CONFLICT(id) DO UPDATE SET " +
-      "invoice_number=excluded.invoice_number,customer_name=excluded.customer_name,subtotal=excluded.subtotal," +
-      "discount=excluded.discount,total=excluded.total,note=excluded.note," +
-      "customer_address=excluded.customer_address,customer_phone=excluded.customer_phone,pdf_drive_id=excluded.pdf_drive_id,sync_status='synced'",
+      "pdf_drive_id=COALESCE(excluded.pdf_drive_id,sales.pdf_drive_id),sync_status='synced'",
       String(v("id", change.entityId)), String(v("invoice_number", "")), String(v("customer_name", "عميل نقدي")),
       String(v("customer_address", "")), String(v("customer_phone", "")),
       Number(v("subtotal", 0)), Number(v("discount", 0)), Number(v("total", 0)), v("note"),
