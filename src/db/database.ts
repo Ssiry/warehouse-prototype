@@ -22,6 +22,10 @@ export async function initializeDatabase(db: SQLiteDatabase) {
       unit TEXT NOT NULL DEFAULT 'pcs',
       minimum_stock REAL NOT NULL DEFAULT 0,
       is_active INTEGER NOT NULL DEFAULT 1,
+      store_published INTEGER NOT NULL DEFAULT 0,
+      store_description TEXT NOT NULL DEFAULT '',
+      store_featured INTEGER NOT NULL DEFAULT 0,
+      store_image_urls TEXT NOT NULL DEFAULT '[]',
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
@@ -333,5 +337,23 @@ export async function initializeDatabase(db: SQLiteDatabase) {
     CREATE INDEX IF NOT EXISTS idx_movements_sale
       ON stock_movements(sale_id);
   `);
+
+
+  // Safe migrations: optional public storefront fields. Existing products stay unpublished.
+  const storeColumns = await db.getAllAsync<{ name: string }>(
+    "PRAGMA table_info(products)"
+  );
+  if (!storeColumns.some(column => column.name === "store_published")) {
+    await db.execAsync("ALTER TABLE products ADD COLUMN store_published INTEGER NOT NULL DEFAULT 0;");
+  }
+  if (!storeColumns.some(column => column.name === "store_description")) {
+    await db.execAsync("ALTER TABLE products ADD COLUMN store_description TEXT NOT NULL DEFAULT '';");
+  }
+  if (!storeColumns.some(column => column.name === "store_featured")) {
+    await db.execAsync("ALTER TABLE products ADD COLUMN store_featured INTEGER NOT NULL DEFAULT 0;");
+  }
+  if (!storeColumns.some(column => column.name === "store_image_urls")) {
+    await db.execAsync("ALTER TABLE products ADD COLUMN store_image_urls TEXT NOT NULL DEFAULT '[]';");
+  }
 
 }

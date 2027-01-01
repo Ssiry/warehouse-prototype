@@ -327,18 +327,31 @@ async function applyChange(db: SQLiteDatabase, idToken: string, change: CloudCha
   if (change.entityType === "product") {
     const localPhotos = await restoreProductPhotos(db, idToken, p);
     const photosJson = JSON.stringify(localPhotos);
+    const hasStorePublished = p.store_published !== undefined;
+    const hasStoreDescription = p.store_description !== undefined;
+    const hasStoreFeatured = p.store_featured !== undefined;
+    const hasStoreImageUrls = p.store_image_urls !== undefined;
     await db.runAsync(
-      "INSERT INTO products (id,name,sku,barcode,category,photo_uri,photos_json,supplier_name,supplier_address,supplier_phone,supplier_id,purchase_price,selling_price,unit,minimum_stock,is_active,created_at,updated_at) " +
-      "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET " +
+      "INSERT INTO products (id,name,sku,barcode,category,photo_uri,photos_json,supplier_name,supplier_address,supplier_phone,supplier_id,purchase_price,selling_price,unit,minimum_stock,is_active,store_published,store_description,store_featured,store_image_urls,created_at,updated_at) " +
+      "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET " +
       "name=excluded.name,sku=excluded.sku,barcode=excluded.barcode,category=excluded.category,photo_uri=excluded.photo_uri," +
       "photos_json=excluded.photos_json,supplier_name=excluded.supplier_name,purchase_price=excluded.purchase_price," +
       "selling_price=excluded.selling_price,supplier_address=excluded.supplier_address,supplier_phone=excluded.supplier_phone,supplier_id=excluded.supplier_id," +
-      "unit=excluded.unit,minimum_stock=excluded.minimum_stock,is_active=excluded.is_active,updated_at=excluded.updated_at WHERE excluded.updated_at >= products.updated_at",
+      "unit=excluded.unit,minimum_stock=excluded.minimum_stock,is_active=excluded.is_active," +
+      "store_published=CASE WHEN ?=1 THEN excluded.store_published ELSE products.store_published END," +
+      "store_description=CASE WHEN ?=1 THEN excluded.store_description ELSE products.store_description END," +
+      "store_featured=CASE WHEN ?=1 THEN excluded.store_featured ELSE products.store_featured END," +
+      "store_image_urls=CASE WHEN ?=1 THEN excluded.store_image_urls ELSE products.store_image_urls END," +
+      "updated_at=excluded.updated_at WHERE excluded.updated_at >= products.updated_at",
       String(v("id", change.entityId)), String(v("name", "")), v("sku"), v("barcode"), v("category"),
       localPhotos[0] || null, photosJson, String(v("supplier_name", "")), String(v("supplier_address", "")), String(v("supplier_phone", "")), v("supplier_id"),
       Number(v("purchase_price", 0)), Number(v("selling_price", 0)), String(v("unit", "pcs")),
       Number(v("minimum_stock", 0)), Number(v("is_active", 1)),
-      String(v("created_at", new Date().toISOString())), String(v("updated_at", new Date().toISOString()))
+      Number(v("store_published", 0) ?? 0), String(v("store_description", "") ?? ""),
+      Number(v("store_featured", 0) ?? 0), String(v("store_image_urls", "[]") ?? "[]"),
+      String(v("created_at", new Date().toISOString())), String(v("updated_at", new Date().toISOString())),
+      hasStorePublished ? 1 : 0, hasStoreDescription ? 1 : 0,
+      hasStoreFeatured ? 1 : 0, hasStoreImageUrls ? 1 : 0
     );
     return;
   }
