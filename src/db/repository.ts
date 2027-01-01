@@ -525,7 +525,7 @@ export async function saveProduct(
           purchase_price, selling_price,
           unit, minimum_stock, is_active, store_published, store_description,
           store_featured, store_image_urls, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)`,
         id,
         input.name.trim(),
         input.sku.trim() || null,
