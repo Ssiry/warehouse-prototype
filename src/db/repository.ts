@@ -893,7 +893,7 @@ export async function createSale(
       total,
       note: input.note?.trim() || null,
       created_at: timestamp,
-      stock_reconciliation_status: input.stock_reconciliation_status || "synced",
+      stock_reconciliation_status: input.stock_reconciliation_status || "pending",
     };
 
     await db.runAsync(
@@ -912,7 +912,7 @@ export async function createSale(
       total,
       input.note?.trim() || null,
       timestamp,
-      input.stock_reconciliation_status || "synced"
+      input.stock_reconciliation_status || "pending"
     );
 
     await enqueue(db, "sale", saleId, "create", salePayload);
