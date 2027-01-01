@@ -54,4 +54,4 @@ Warehouse photos uploaded to the existing private Google Drive folder remain pri
 
 ## Cache
 
-The public feed is cached for 60 seconds using Apps Script CacheService. After publishing or unpublishing a product, allow up to one minute for the public website to reflect the change.
+The public feed is cached using Apps Script CacheService. Product and stock sync events invalidate the catalog cache immediately. Direct edits made manually in Google Sheets may take up to 60 seconds to appear.
