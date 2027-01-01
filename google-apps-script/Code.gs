@@ -381,8 +381,23 @@ function applyRecord_(entityType, operation, payload) {
       return;
     }
 
-    // Categories, movements, sale items, and sale creation data are treated
-    // as immutable. A stale device snapshot must not rewrite their history.
+    // Movements are immutable for stock-impacting fields, but invoice deletion
+    // detaches the original OUT movement and updates its audit note.
+    if (entityType === "movement") {
+      const noteIndex = column("note");
+      const saleIdIndex = column("sale_id");
+      if (noteIndex >= 0 && payload.note !== undefined) {
+        existingRow[noteIndex] = payload.note === null ? "" : payload.note;
+      }
+      if (saleIdIndex >= 0 && payload.sale_id !== undefined) {
+        existingRow[saleIdIndex] = payload.sale_id === null ? "" : payload.sale_id;
+      }
+      sheet.getRange(targetRow, 1, 1, headers.length).setValues([existingRow]);
+      return;
+    }
+
+    // Categories, sale items, and sale creation data are treated as immutable.
+    // A stale device snapshot must not rewrite their history.
     // A sale may only gain its Drive PDF reference after initial creation.
     if (entityType === "sale") {
       const pdfIndex = column("pdf_drive_id");
