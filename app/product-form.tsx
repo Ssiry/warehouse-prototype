@@ -66,6 +66,7 @@ export default function ProductFormScreen() {
   const [storePublished, setStorePublished] = useState(false);
   const [storeFeatured, setStoreFeatured] = useState(false);
   const [storeDescription, setStoreDescription] = useState("");
+  const [storeImageUrls, setStoreImageUrls] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [formLoading, setFormLoading] = useState(true);
@@ -113,6 +114,7 @@ export default function ProductFormScreen() {
           setStorePublished(product.store_published === 1);
           setStoreFeatured(product.store_featured === 1);
           setStoreDescription(product.store_description ?? "");
+          try { setStoreImageUrls(JSON.parse(product.store_image_urls || "[]").join("\\n")); } catch { setStoreImageUrls(""); }
           setPhotos(getProductPhotos(product));
         } else {
           const generated = await generateBarcode(db);
@@ -384,6 +386,7 @@ export default function ProductFormScreen() {
         store_published: storePublished,
         store_featured: storeFeatured,
         store_description: storeDescription.trim(),
+        store_image_urls: storeImageUrls.split(/[\\n,]+/).map((url) => url.trim()).filter(Boolean),
       });
       if (id) {
         await setProductStock(db, savedProductId, target);
@@ -830,7 +833,19 @@ export default function ProductFormScreen() {
               multiline
               editable={!loading}
             />
-            <Text style={[styles.helperText, { marginTop: 8 }]}>ملاحظة: صور المنتج المخزنة في Drive لن تصبح عامة تلقائياً. سنضيف خطوة نشر الصور بشكل آمن قبل إطلاق المتجر.</Text>
+            <Text style={[styles.label, { marginTop: 14 }]}>روابط صور عامة للمتجر (اختياري)</Text>
+            <TextInput
+              value={storeImageUrls}
+              onChangeText={setStoreImageUrls}
+              placeholder={"ضع رابط صورة HTTPS في كل سطر"}
+              placeholderTextColor={colors.muted}
+              style={[styles.input, { minHeight: 82, textAlignVertical: "top", paddingTop: 12 }]}
+              textAlign="left"
+              autoCapitalize="none"
+              multiline
+              editable={!loading}
+            />
+            <Text style={[styles.helperText, { marginTop: 8 }]}>استخدم روابط صور عامة فقط. صور Drive الخاصة بالمخزن لا يتم نشرها تلقائياً.</Text>
           </View>
 
           <Pressable
