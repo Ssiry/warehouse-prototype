@@ -1357,7 +1357,7 @@ export async function getSale(
        COALESCE(customer_phone, '') AS customer_phone,
        created_at,
        COALESCE(note, '') AS note,
-       subtotal, discount, total
+       subtotal, discount, total, stock_reconciliation_status
      FROM sales
      WHERE id = ?`,
     saleId
