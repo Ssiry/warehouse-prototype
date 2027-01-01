@@ -7,7 +7,7 @@ A separate React + TypeScript customer-facing catalog website. It does not conta
 1. Install Node.js (LTS).
 2. From this directory run `npm install`.
 3. Copy `.env.example` to `.env.local`.
-4. Set `VITE_CATALOG_API_URL` to the deployed Google Apps Script web app URL when the public catalog endpoint is ready.
+4. Set `VITE_STORE_NAME` and `VITE_CURRENCY_CODE` for the business, and set `VITE_CATALOG_API_URL` to the deployed Google Apps Script web app URL when the public catalog endpoint is ready.
 5. Run `npm run dev`.
 
 Without an API URL, the website displays its designed empty state rather than fabricated inventory.
