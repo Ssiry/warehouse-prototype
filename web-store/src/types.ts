@@ -1,7 +1,7 @@
 export interface StoreProduct {
   id: string;
   name: string;
-  sku: string;
+  sku?: string;
   category: string;
   description: string;
   sellingPrice: number;
