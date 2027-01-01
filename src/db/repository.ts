@@ -473,9 +473,9 @@ export async function saveProduct(
     photo_uri: primaryPhoto,
     photos_json: photosJson,
     photos,
-    store_published: input.store_published ? 1 : 0,
+    store_published: input.store_published === undefined ? (existing?.store_published ?? 0) : input.store_published ? 1 : 0,
     store_description: input.store_description?.trim() ?? existing?.store_description ?? "",
-    store_featured: input.store_featured ? 1 : 0,
+    store_featured: input.store_featured === undefined ? (existing?.store_featured ?? 0) : input.store_featured ? 1 : 0,
     store_image_urls: JSON.stringify(input.store_image_urls ?? safeJsonArray(existing?.store_image_urls)),
     updated_at: timestamp,
   };
