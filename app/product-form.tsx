@@ -6,6 +6,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  Switch,
   Text,
   TextInput,
   View,
@@ -62,6 +63,9 @@ export default function ProductFormScreen() {
   const [currentStock, setCurrentStock] = useState(0);
   const [targetStock, setTargetStock] = useState("0");
   const [minimum, setMinimum] = useState("0");
+  const [storePublished, setStorePublished] = useState(false);
+  const [storeFeatured, setStoreFeatured] = useState(false);
+  const [storeDescription, setStoreDescription] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [formLoading, setFormLoading] = useState(true);
@@ -106,6 +110,9 @@ export default function ProductFormScreen() {
           setPurchasePrice(String(product.purchase_price ?? 0));
           setSellingPrice(String(product.selling_price ?? 0));
           setMinimum(String(product.minimum_stock));
+          setStorePublished(product.store_published === 1);
+          setStoreFeatured(product.store_featured === 1);
+          setStoreDescription(product.store_description ?? "");
           setPhotos(getProductPhotos(product));
         } else {
           const generated = await generateBarcode(db);
@@ -374,6 +381,9 @@ export default function ProductFormScreen() {
         selling_price: selling,
         initial_quantity: id ? 0 : opening,
         minimum_stock: min,
+        store_published: storePublished,
+        store_featured: storeFeatured,
+        store_description: storeDescription.trim(),
       });
       if (id) {
         await setProductStock(db, savedProductId, target);
@@ -792,6 +802,36 @@ export default function ProductFormScreen() {
             keyboardType="decimal-pad"
             placeholder="0"
           />
+
+          <Text style={styles.sectionTitle}>إعدادات المتجر الإلكتروني</Text>
+          <View style={{ backgroundColor: "#F7F2EC", borderRadius: 14, padding: 16, marginBottom: 16 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
+              <View style={{ flex: 1, paddingRight: 12 }}>
+                <Text style={styles.label}>نشر المنتج في المتجر</Text>
+                <Text style={styles.helperText}>عند التفعيل سيظهر المنتج للزوار مع سعر البيع فقط.</Text>
+              </View>
+              <Switch value={storePublished} onValueChange={setStorePublished} disabled={loading} trackColor={{ false: "#C8C0B8", true: colors.primary }} />
+            </View>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
+              <View style={{ flex: 1, paddingRight: 12 }}>
+                <Text style={styles.label}>منتج مميز</Text>
+                <Text style={styles.helperText}>يمكن عرضه في قسم المنتجات المميزة بالصفحة الرئيسية.</Text>
+              </View>
+              <Switch value={storeFeatured} onValueChange={setStoreFeatured} disabled={loading || !storePublished} trackColor={{ false: "#C8C0B8", true: colors.primary }} />
+            </View>
+            <Text style={styles.label}>وصف المنتج للمتجر</Text>
+            <TextInput
+              value={storeDescription}
+              onChangeText={setStoreDescription}
+              placeholder="اكتب وصفاً يظهر لزوار المتجر..."
+              placeholderTextColor={colors.muted}
+              style={[styles.input, { minHeight: 96, textAlignVertical: "top", paddingTop: 12 }]}
+              textAlign="right"
+              multiline
+              editable={!loading}
+            />
+            <Text style={[styles.helperText, { marginTop: 8 }]}>ملاحظة: صور المنتج المخزنة في Drive لن تصبح عامة تلقائياً. سنضيف خطوة نشر الصور بشكل آمن قبل إطلاق المتجر.</Text>
+          </View>
 
           <Pressable
             style={({ pressed }) => [
