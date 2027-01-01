@@ -208,6 +208,20 @@ export default function SaleDetailsScreen() {
                     </View>
                 </View>
 
+                {sale.stock_reconciliation_status === "pending" && (
+                    <View style={{ padding: 12, marginBottom: 12, borderRadius: 10, backgroundColor: "#FFF4DF" }}>
+                        <Text style={{ color: "#8A4B08", textAlign: "right", fontWeight: "600" }}>
+                            تمت هذه العملية دون اتصال. حالة المخزون بانتظار المزامنة.
+                        </Text>
+                    </View>
+                )}
+                {sale.stock_reconciliation_status === "conflict" && (
+                    <View style={{ padding: 12, marginBottom: 12, borderRadius: 10, backgroundColor: "#FDECEC" }}>
+                        <Text style={{ color: colors.danger, textAlign: "right", fontWeight: "600" }}>
+                            يوجد تعارض في مخزون منتج أو أكثر بعد المزامنة. راجع حركات المخزون.
+                        </Text>
+                    </View>
+                )}
                 <View style={styles.qrCard}>
                     <View style={styles.qrInfo}>
                         <Text style={styles.qrTitle}>رمز الفاتورة</Text>
