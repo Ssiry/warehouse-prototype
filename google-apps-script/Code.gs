@@ -32,7 +32,8 @@ const TABLES = {
       "photos_json", "photos_drive_json", "supplier_name", "supplier_address", "supplier_phone",
       "supplier_id",
       "purchase_price", "selling_price", "unit", "minimum_stock",
-      "is_active", "created_at", "updated_at"
+      "is_active", "created_at", "updated_at", "store_published",
+      "store_description", "store_featured", "store_image_urls"
     ]
   },
   movement: {
@@ -58,8 +59,141 @@ const TABLES = {
   }
 };
 
-function doGet() {
+function doGet(e) {
+  const params = (e && e.parameter) || {};
+  if (String(params.action || "") === "publicCatalog") {
+    const payload = publicCatalog_();
+    const callback = String(params.callback || "");
+    if (callback) {
+      if (!/^__[A-Za-z0-9_$]+$/.test(callback)) {
+        return json_({ ok: false, error: "Invalid callback." });
+      }
+      return ContentService.createTextOutput(callback + "(" + JSON.stringify(payload) + ");")
+        .setMimeType(ContentService.MimeType.JAVASCRIPT);
+    }
+    return json_(payload);
+  }
   return json_({ ok: true, service: "Flash Light Warehouse Sync", version: VERSION });
+}
+
+/**
+ * Public, read-only storefront feed. Only explicitly published active products
+ * are returned. Private supplier, purchase, barcode, invoice and sales data
+ * are never included. Image URLs must be deliberately supplied in
+ * store_image_urls; private Drive file IDs are never exposed automatically.
+ */
+function publicCatalog_() {
+  const cache = CacheService.getScriptCache();
+  const cached = cache.get("public_catalog_v1");
+  if (cached) return JSON.parse(cached);
+
+  const spreadsheetId = PropertiesService.getScriptProperties().getProperty("SPREADSHEET_ID");
+  if (!spreadsheetId) return { ok: true, products: [], categories: [], updatedAt: new Date().toISOString() };
+
+  const spreadsheet = SpreadsheetApp.openById(spreadsheetId);
+  const productsSheet = spreadsheet.getSheetByName("Products");
+  const movementsSheet = spreadsheet.getSheetByName("StockMovements");
+  if (!productsSheet || productsSheet.getLastRow() < 2) {
+    return { ok: true, products: [], categories: [], updatedAt: new Date().toISOString() };
+  }
+
+  const productValues = productsSheet.getDataRange().getValues();
+  const productHeaders = productValues.shift().map(function (value) { return String(value); });
+  const productRows = productValues;
+  const movements = movementsSheet && movementsSheet.getLastRow() > 1
+    ? movementsSheet.getDataRange().getValues()
+    : [];
+  const movementHeaders = movements.length ? movements.shift().map(String) : [];
+  const movementIndex = headerIndex_(movementHeaders);
+  const stockByProduct = {};
+
+  movements.forEach(function (row) {
+    const id = String(row[movementIndex.product_id] || "");
+    if (!id) return;
+    const type = String(row[movementIndex.type] || "").toUpperCase();
+    const quantity = Number(row[movementIndex.quantity] || 0);
+    let delta = 0;
+    if (type === "IN") delta = quantity;
+    if (type === "OUT") delta = -quantity;
+    if (type === "ADJUSTMENT") {
+      const direction = movementIndex.adjustment_direction >= 0
+        ? Number(row[movementIndex.adjustment_direction] || 1) : 1;
+      delta = quantity * (direction < 0 ? -1 : 1);
+    }
+    stockByProduct[id] = (stockByProduct[id] || 0) + delta;
+  });
+
+  const index = headerIndex_(productHeaders);
+  const publicProducts = [];
+  const categories = {};
+  productRows.forEach(function (row) {
+    const published = index.store_published >= 0
+      ? isTrue_(row[index.store_published]) : false;
+    const active = index.is_active < 0 || isTrue_(row[index.is_active]);
+    if (!published || !active) return;
+
+    const id = String(row[index.id] || "");
+    const name = String(row[index.name] || "").trim();
+    if (!id || !name) return;
+    const category = index.category >= 0 ? String(row[index.category] || "").trim() : "";
+    const imageValue = index.store_image_urls >= 0 ? row[index.store_image_urls] : "";
+    const images = parsePublicImageUrls_(imageValue);
+    let description = index.store_description >= 0
+      ? String(row[index.store_description] || "") : "";
+    const stock = Number(stockByProduct[id] || 0);
+    const product = {
+      id: id,
+      name: name,
+      category: category,
+      description: description,
+      sellingPrice: Number(row[index.selling_price] || 0),
+      unit: index.unit >= 0 ? String(row[index.unit] || "pcs") : "pcs",
+      available: stock > 0,
+      featured: index.store_featured >= 0 ? isTrue_(row[index.store_featured]) : false,
+      images: images
+    };
+    publicProducts.push(product);
+    if (category) categories[category] = true;
+  });
+
+  const result = {
+    ok: true,
+    products: publicProducts,
+    categories: Object.keys(categories).sort(),
+    updatedAt: new Date().toISOString()
+  };
+  try { cache.put("public_catalog_v1", JSON.stringify(result), 60); } catch (_) { /* Large catalogs can exceed the cache item limit. */ }
+  return result;
+}
+
+function headerIndex_(headers) {
+  const result = {};
+  headers.forEach(function (header, index) { result[String(header)] = index; });
+  return new Proxy(result, {
+    get: function (target, property) {
+      return Object.prototype.hasOwnProperty.call(target, property) ? target[property] : -1;
+    }
+  });
+}
+
+function isTrue_(value) {
+  return value === true || value === 1 ||
+    String(value || "").trim().toLowerCase() === "true" ||
+    String(value || "").trim() === "1";
+}
+
+function parsePublicImageUrls_(value) {
+  let parsed = [];
+  try {
+    parsed = Array.isArray(value) ? value : JSON.parse(String(value || "[]"));
+  } catch (_) {
+    parsed = [];
+  }
+  if (!Array.isArray(parsed)) return [];
+  return parsed.filter(function (url) {
+    return typeof url === "string" && /^https:\/\//i.test(url.trim()) &&
+      !/drive\.google\.com\/file\/d\//i.test(url);
+  }).slice(0, 10);
 }
 
 function doPost(e) {
@@ -333,33 +467,9 @@ function sync_(events, cursor, deviceId) {
     changes: changes,
     cursor: rowCount > 0 ? endRow - 1 : cursor,
     acknowledged: events.map(function (event) { return String(event.id || ""); }).filter(Boolean),
-    stockConflictProductIds: getStockConflictProductIds_(spreadsheet),
-    hasMore: endRow < lastRow
+    hasMore: endRow < lastRow,
+    stockConflictProductIds: getStockConflictProductIds_(spreadsheet)
   };
-}
-
-function getStockConflictProductIds_(spreadsheet) {
-  const table = TABLES.movement;
-  const sheet = spreadsheet.getSheetByName(table.sheet);
-  if (!sheet || sheet.getLastRow() < 2) return [];
-  const headers = table.headers;
-  const productIndex = headers.indexOf("product_id");
-  const typeIndex = headers.indexOf("type");
-  const quantityIndex = headers.indexOf("quantity");
-  const directionIndex = headers.indexOf("adjustment_direction");
-  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, headers.length).getValues();
-  const balances = {};
-  rows.forEach(function (row) {
-    const id = String(row[productIndex] || "");
-    const type = String(row[typeIndex] || "");
-    const quantity = Number(row[quantityIndex] || 0);
-    const direction = Number(directionIndex >= 0 ? row[directionIndex] : 1) || 1;
-    if (!id || !Number.isFinite(quantity)) return;
-    const delta = type === "IN" ? quantity : type === "OUT" ? -quantity :
-      type === "ADJUSTMENT" ? quantity * direction : 0;
-    balances[id] = (balances[id] || 0) + delta;
-  });
-  return Object.keys(balances).filter(function (id) { return balances[id] < -0.000001; });
 }
 
 function applyRecord_(entityType, operation, payload) {
@@ -376,13 +486,14 @@ function applyRecord_(entityType, operation, payload) {
   if (!id) throw new Error("Every cloud record must have a stable id.");
   const spreadsheetId = PropertiesService.getScriptProperties().getProperty("SPREADSHEET_ID");
   const sheet = SpreadsheetApp.openById(spreadsheetId).getSheetByName(table.sheet);
-  const headers = table.headers;
-  const row = headers.map(function (header) {
-    const value = payload[header];
-    if (value === undefined || value === null) return "";
-    return typeof value === "object" ? JSON.stringify(value) : value;
-  });
+
+  // Existing Sheets may have appended columns in an order that differs from
+  // the current schema. Map against the real header row, never static indexes.
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0]
+    .map(function (header) { return String(header); });
   const idColumn = headers.indexOf("id") + 1;
+  if (idColumn < 1) throw new Error("Missing id column in " + table.sheet + ".");
+
   const lastRow = sheet.getLastRow();
   let targetRow = -1;
   if (lastRow >= 2) {
@@ -390,57 +501,35 @@ function applyRecord_(entityType, operation, payload) {
       .createTextFinder(id).matchEntireCell(true).findNext();
     if (found) targetRow = found.getRow();
   }
+
+  if (targetRow > 0 && entityType === "product") {
+    const updatedColumn = headers.indexOf("updated_at") + 1;
+    const cloudUpdatedAt = updatedColumn > 0
+      ? String(sheet.getRange(targetRow, updatedColumn).getValue() || "") : "";
+    const incomingUpdatedAt = String(payload.updated_at || "");
+    if (cloudUpdatedAt && incomingUpdatedAt && cloudUpdatedAt > incomingUpdatedAt) return;
+  }
+
+  // Preserve columns unknown to an older app version. Explicit null still
+  // clears a value; only omitted (undefined) fields retain their old value.
+  const existingRow = targetRow > 0
+    ? sheet.getRange(targetRow, 1, 1, headers.length).getValues()[0]
+    : new Array(headers.length).fill("");
+  const row = headers.map(function (header, index) {
+    const value = payload[header];
+    if (value === undefined) return existingRow[index] === undefined ? "" : existingRow[index];
+    if (value === null) return "";
+    return typeof value === "object" ? JSON.stringify(value) : value;
+  });
+
   if (targetRow > 0) {
-    const existingRow = sheet.getRange(targetRow, 1, 1, headers.length).getValues()[0];
-    const column = function (name) { return headers.indexOf(name); };
-
-    // Products and suppliers are editable records. Keep the newest version
-    // when an older device performs its one-time snapshot merge.
-    if (entityType === "product" || entityType === "supplier") {
-      const updatedIndex = column("updated_at");
-      const cloudUpdatedAt = String(existingRow[updatedIndex] || "");
-      const incomingUpdatedAt = String(payload.updated_at || "");
-      if (cloudUpdatedAt && incomingUpdatedAt && cloudUpdatedAt > incomingUpdatedAt) return;
-      if (cloudUpdatedAt && !incomingUpdatedAt) return;
-      sheet.getRange(targetRow, 1, 1, headers.length).setValues([row]);
-      return;
-    }
-
-    // Movements are immutable for stock-impacting fields, but invoice deletion
-    // detaches the original OUT movement and updates its audit note.
-    if (entityType === "movement") {
-      const noteIndex = column("note");
-      const saleIdIndex = column("sale_id");
-      if (noteIndex >= 0 && payload.note !== undefined) {
-        existingRow[noteIndex] = payload.note === null ? "" : payload.note;
-      }
-      if (saleIdIndex >= 0 && payload.sale_id !== undefined) {
-        existingRow[saleIdIndex] = payload.sale_id === null ? "" : payload.sale_id;
-      }
-      sheet.getRange(targetRow, 1, 1, headers.length).setValues([existingRow]);
-      return;
-    }
-
-    // Categories, sale items, and sale creation data are treated as immutable.
-    // A stale device snapshot must not rewrite their history.
-    // A sale may only gain its Drive PDF reference after initial creation.
-    if (entityType === "sale") {
-      const pdfIndex = column("pdf_drive_id");
-      const incomingFileId = String(payload.pdf_drive_id || "");
-      const existingFileId = String(existingRow[pdfIndex] || "");
-      if (incomingFileId && incomingFileId !== existingFileId) {
-        existingRow[pdfIndex] = incomingFileId;
-        const urlIndex = column("pdf_drive_url");
-        if (urlIndex >= 0) {
-          existingRow[urlIndex] = "https://drive.google.com/file/d/" + incomingFileId + "/view";
-        }
-        sheet.getRange(targetRow, 1, 1, headers.length).setValues([existingRow]);
-      }
-      return;
-    }
-    return;
+    sheet.getRange(targetRow, 1, 1, headers.length).setValues([row]);
   } else {
     sheet.appendRow(row);
+  }
+
+  if (entityType === "product" || entityType === "movement") {
+    CacheService.getScriptCache().remove("public_catalog_v1");
   }
 }
 
@@ -452,6 +541,9 @@ function deleteRecord_(entityType, id) {
   const spreadsheet = SpreadsheetApp.openById(spreadsheetId);
   if (entityType === "sale") deleteRowsByValue_(spreadsheet.getSheetByName("SaleItems"), 2, id);
   deleteRowsByValue_(spreadsheet.getSheetByName(table.sheet), 1, id);
+  if (entityType === "product" || entityType === "movement") {
+    CacheService.getScriptCache().remove("public_catalog_v1");
+  }
 }
 
 function deleteRowsByValue_(sheet, column, value) {
@@ -538,6 +630,15 @@ function ensureSheet_(spreadsheet, name, headers) {
   if (sheet.getLastRow() === 0) {
     sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
     sheet.setFrozenRows(1);
+    return;
+  }
+
+  // Add new schema columns without disturbing existing rows or column order.
+  const existing = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0]
+    .map(function (value) { return String(value); });
+  const missing = headers.filter(function (header) { return existing.indexOf(header) === -1; });
+  if (missing.length) {
+    sheet.getRange(1, existing.length + 1, 1, missing.length).setValues([missing]);
   }
 }
 
@@ -548,4 +649,39 @@ function safeJson_(value) {
 function json_(value) {
   return ContentService.createTextOutput(JSON.stringify(value))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+
+function getStockConflictProductIds_(spreadsheet) {
+  const table = TABLES.movement;
+  const sheet = spreadsheet.getSheetByName(table.sheet);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+
+  const headers = table.headers;
+  const productIndex = headers.indexOf("product_id");
+  const typeIndex = headers.indexOf("type");
+  const quantityIndex = headers.indexOf("quantity");
+  const directionIndex = headers.indexOf("adjustment_direction");
+
+  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, headers.length).getValues();
+  const balances = {};
+
+  rows.forEach(function (row) {
+    const id = String(row[productIndex] || "");
+    const type = String(row[typeIndex] || "");
+    const quantity = Number(row[quantityIndex] || 0);
+    const direction = Number(directionIndex >= 0 ? row[directionIndex] : 1) || 1;
+
+    if (!id || !Number.isFinite(quantity)) return;
+
+    const delta = type === "IN" ? quantity :
+      type === "OUT" ? -quantity :
+      type === "ADJUSTMENT" ? quantity * direction : 0;
+
+    balances[id] = (balances[id] || 0) + delta;
+  });
+
+  return Object.keys(balances).filter(function (id) {
+    return balances[id] < -0.000001;
+  });
 }

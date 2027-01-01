@@ -19,6 +19,10 @@ export type Product = {
   unit: string;
   minimum_stock: number;
   is_active: number;
+  store_published: number;
+  store_description: string;
+  store_featured: number;
+  store_image_urls: string;
   created_at: string;
   updated_at: string;
 };
@@ -186,6 +190,17 @@ const uid = () =>
 
 const now = () => new Date().toISOString();
 
+function safeJsonArray(value?: string | null): string[] {
+  try {
+    const parsed = JSON.parse(value || "[]");
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 function normalizeCategory(name: string) {
   return name.trim().replace(/\s+/g, " ").toLocaleLowerCase();
 }
@@ -345,6 +360,10 @@ export async function saveProduct(
     initial_quantity?: number;
     unit?: string;
     minimum_stock: number;
+    store_published?: boolean;
+    store_description?: string;
+    store_featured?: boolean;
+    store_image_urls?: string[];
   }
 ) {
   const timestamp = now();
@@ -454,6 +473,10 @@ export async function saveProduct(
     photo_uri: primaryPhoto,
     photos_json: photosJson,
     photos,
+    store_published: input.store_published === undefined ? (existing?.store_published ?? 0) : input.store_published ? 1 : 0,
+    store_description: input.store_description?.trim() ?? existing?.store_description ?? "",
+    store_featured: input.store_featured === undefined ? (existing?.store_featured ?? 0) : input.store_featured ? 1 : 0,
+    store_image_urls: JSON.stringify(input.store_image_urls ?? safeJsonArray(existing?.store_image_urls)),
     updated_at: timestamp,
   };
 
@@ -466,7 +489,8 @@ export async function saveProduct(
           supplier_name=?, purchase_price=?, selling_price=?,
           supplier_address=?, supplier_phone=?,
           supplier_id=?,
-          unit=?, minimum_stock=?, updated_at=?
+          unit=?, minimum_stock=?, store_published=?, store_description=?,
+          store_featured=?, store_image_urls=?, updated_at=?
          WHERE id=?`,
         input.name.trim(),
         input.sku.trim() || null,
@@ -482,6 +506,10 @@ export async function saveProduct(
         productPayload.supplier_id,
         input.unit?.trim() || "pcs",
         minimumStock,
+        productPayload.store_published,
+        productPayload.store_description,
+        productPayload.store_featured,
+        productPayload.store_image_urls,
         timestamp,
         id
       );
@@ -495,8 +523,9 @@ export async function saveProduct(
           supplier_name, supplier_address, supplier_phone,
           supplier_id,
           purchase_price, selling_price,
-          unit, minimum_stock, is_active, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+          unit, minimum_stock, is_active, store_published, store_description,
+          store_featured, store_image_urls, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)`,
         id,
         input.name.trim(),
         input.sku.trim() || null,
@@ -512,6 +541,10 @@ export async function saveProduct(
         sellingPrice,
         input.unit?.trim() || "pcs",
         minimumStock,
+        productPayload.store_published,
+        productPayload.store_description,
+        productPayload.store_featured,
+        productPayload.store_image_urls,
         timestamp,
         timestamp
       );
