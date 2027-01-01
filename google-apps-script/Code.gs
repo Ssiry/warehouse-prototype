@@ -485,7 +485,10 @@ function applyRecord_(entityType, operation, payload) {
   if (!id) throw new Error("Every cloud record must have a stable id.");
   const spreadsheetId = PropertiesService.getScriptProperties().getProperty("SPREADSHEET_ID");
   const sheet = SpreadsheetApp.openById(spreadsheetId).getSheetByName(table.sheet);
-  const headers = table.headers;
+  // Existing Sheets may have newer columns appended in a different order than
+  // the current code schema. Always map records using the actual header row.
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0]
+    .map(function (header) { return String(header); });
   const row = headers.map(function (header) {
     const value = payload[header];
     if (value === undefined || value === null) return "";
