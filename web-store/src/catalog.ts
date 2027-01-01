@@ -1,11 +1,5 @@
 import type { StoreCatalog, StoreProduct } from "./types";
 
-declare global {
-  interface Window {
-    __warehouseCatalogCallback?: (payload: unknown) => void;
-  }
-}
-
 const API_URL = import.meta.env.VITE_CATALOG_API_URL as string | undefined;
 
 function normalizeCatalog(payload: unknown): StoreCatalog {
