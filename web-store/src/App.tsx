@@ -86,7 +86,7 @@ function ProductsPage({ catalog }: { catalog: StoreCatalog }) {
   const [category, setCategory] = useState(params.get("category") || "All");
   const products = useMemo(() => catalog.products.filter(p =>
     (category === "All" || p.category === category) &&
-    (p.name.toLowerCase().includes(query.toLowerCase()) || (p.sku || "").toLowerCase().includes(query.toLowerCase()))
+    p.name.toLowerCase().includes(query.toLowerCase())
   ), [catalog.products, category, query]);
   return <main className="page-main"><div className="container">
     <div className="page-intro"><span className="eyebrow">The collection</span><h1>Find something<br /><em>worth discovering.</em></h1><p>Browse our published products and explore the details.</p></div>
@@ -95,9 +95,10 @@ function ProductsPage({ catalog }: { catalog: StoreCatalog }) {
   </div></main>;
 }
 
-function ProductPage({ catalog }: { catalog: StoreCatalog }) {
+function ProductPage({ catalog, loading }: { catalog: StoreCatalog; loading: boolean }) {
   const { id = "" } = useParams();
   const product = catalog.products.find(p => p.id === id);
+  if (!product && loading) return <main className="page-main"><div className="container"><div className="loading-bar" /></div></main>;
   if (!product) return <main className="page-main"><div className="container empty-state"><h2>Product not found</h2><p>This product may no longer be published.</p><Link className="text-link" to="/products">Back to products ↗</Link></div></main>;
   return <main className="page-main"><div className="container detail-layout"><div className="detail-image">{product.images[0] ? <img src={product.images[0]} alt={product.name} /> : <div className="image-placeholder"><span>W.</span></div>}</div><div className="detail-copy"><span className="eyebrow">{product.category || "Collection"}</span><h1>{product.name}</h1><strong className="detail-price">{money(product.sellingPrice)}</strong><p>{product.description || "A selected product from our current collection."}</p><div className="availability">{product.available ? "● Available" : "○ Currently unavailable"}</div><Link className="button button-dark" to="/products">Continue exploring ↗</Link></div></div></main>;
 }
@@ -116,7 +117,7 @@ export default function App() {
   return <><Header />{loading && <div className="loading-bar" />}<Routes>
     <Route path="/" element={<HomePage catalog={catalog} />} />
     <Route path="/products" element={<ProductsPage catalog={catalog} />} />
-    <Route path="/products/:id" element={<ProductPage catalog={catalog} />} />
+    <Route path="/products/:id" element={<ProductPage catalog={catalog} loading={loading} />} />
     <Route path="*" element={<main className="page-main"><div className="container empty-state"><h2>Page not found</h2><Link to="/">Return home</Link></div></main>} />
   </Routes>{error && <div className="catalog-alert" role="status">{error} The store can still be explored, but live products are temporarily unavailable.</div>}<Footer /></>;
 }
