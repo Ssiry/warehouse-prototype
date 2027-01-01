@@ -23,9 +23,10 @@ All existing products default to unpublished. Publishing does not expose supplie
 1. Open the Apps Script project currently connected to the warehouse.
 2. Copy the updated `google-apps-script/Code.gs` into the project.
 3. Save and deploy a new version of the existing Web App deployment.
-4. Keep the existing warehouse deployment settings and Script Properties. Do not remove identity verification from `doPost`.
-5. The public catalog is a read-only `doGet` action: `?action=publicCatalog`.
-6. The storefront uses JSONP for this read-only action because Apps Script ContentService does not let this project set arbitrary CORS response headers.
+4. Open the updated warehouse app and complete one successful Google sync so its existing initialization step appends the new storefront columns to the Products sheet.
+5. Keep the existing warehouse deployment settings and Script Properties. Do not remove identity verification from `doPost`.
+6. The public catalog is a read-only `doGet` action: `?action=publicCatalog`.
+7. The storefront uses JSONP for this read-only action because Apps Script ContentService does not let this project set arbitrary CORS response headers.
 
 The catalog includes only active products with `store_published` enabled. It returns public names, category, description, selling price, unit, availability, featured status, and explicitly supplied public image URLs.
 
