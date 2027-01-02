@@ -3,6 +3,7 @@ import type { CSSProperties } from "react";
 const crystalFacets = Array.from({ length: 18 }, (_, index) => ({
   "--rise": `${index * 8 - 68}px`,
   "--turn": `${index * 20}deg`,
+  "--twist": `${index * 2.2}deg`,
   "--facet": index,
 }));
 
