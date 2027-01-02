@@ -80,3 +80,9 @@
 @media(max-width:800px){.sconce-hero-art{min-height:390px}.sconce-scene{height:390px}.sconce-float{transform:scale(.88)}}
 @media(max-width:600px){.sconce-hero-art{height:350px;min-height:350px;margin-top:8px}.sconce-scene{height:350px}.sconce-float{transform:scale(.78)}.sconce-ground-shadow{bottom:12px}.sconce-wall-light{width:100%;height:95%;right:0}}
 @media(prefers-reduced-motion:reduce){.sconce-scroll-motion,.sconce-float,.crystal-ribbon:after,.sconce-light{animation:none!important}.sconce-scroll-motion{transform:none!important}}
+
+@media(max-width:800px){.sconce-float{animation-name:sconce-turn-tablet}}
+@keyframes sconce-turn-tablet{0%,100%{transform:scale(.88) rotateY(-4deg) rotateZ(-1deg)}50%{transform:scale(.88) rotateY(5deg) rotateZ(1deg)}}
+@media(max-width:600px){.sconce-float{animation-name:sconce-turn-mobile}}
+@keyframes sconce-turn-mobile{0%,100%{transform:scale(.78) rotateY(-4deg) rotateZ(-1deg)}50%{transform:scale(.78) rotateY(5deg) rotateZ(1deg)}}
+@media(prefers-reduced-motion:reduce){.sconce-float{transform:scale(.78)}}
