@@ -8,10 +8,10 @@ type CrystalFacetStyle = CSSProperties & {
   "--facet": number;
 };
 
-const crystalFacets = Array.from({ length: 18 }, (_, index) => ({
-  "--rise": `${index * 8 - 68}px`,
-  "--turn": `${index * 20}deg`,
-  "--twist": `${index * 2.2}deg`,
+const crystalFacets = Array.from({ length: 24 }, (_, index) => ({
+  "--rise": `${index * 8 - 92}px`,
+  "--turn": `${index * 30}deg`,
+  "--twist": `${index * 1.5}deg`,
   "--delay": `${index * -180}ms`,
   "--facet": index,
 }));
