@@ -1,9 +1,18 @@
 import type { CSSProperties } from "react";
 
-type CrystalFacetStyle = CSSProperties & {\n  "--rise": string;\n  "--turn": string;\n  "--twist": string;\n  "--delay": string;\n};\n\nconst crystalFacets = Array.from({ length: 18 }, (_, index) => ({
+type CrystalFacetStyle = CSSProperties & {
+  "--rise": string;
+  "--turn": string;
+  "--twist": string;
+  "--delay": string;
+  "--facet": number;
+};
+
+const crystalFacets = Array.from({ length: 18 }, (_, index) => ({
   "--rise": `${index * 8 - 68}px`,
   "--turn": `${index * 20}deg`,
-  "--twist": `${index * 2.2}deg`,\n  "--delay": `${index * -180}ms`,
+  "--twist": `${index * 2.2}deg`,
+  "--delay": `${index * -180}ms`,
   "--facet": index,
 }));
 
