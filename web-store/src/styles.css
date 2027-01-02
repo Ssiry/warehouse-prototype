@@ -85,4 +85,4 @@
 @keyframes sconce-turn-tablet{0%,100%{transform:scale(.88) rotateY(-4deg) rotateZ(-1deg)}50%{transform:scale(.88) rotateY(5deg) rotateZ(1deg)}}
 @media(max-width:600px){.sconce-float{animation-name:sconce-turn-mobile}}
 @keyframes sconce-turn-mobile{0%,100%{transform:scale(.78) rotateY(-4deg) rotateZ(-1deg)}50%{transform:scale(.78) rotateY(5deg) rotateZ(1deg)}}
-@media(prefers-reduced-motion:reduce){.sconce-float{transform:scale(.78)}}
+
