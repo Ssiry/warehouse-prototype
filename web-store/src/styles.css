@@ -77,3 +77,12 @@
 @media(max-width:600px){.sconce-hero-art{height:370px;min-height:370px;margin-top:8px}.sconce-scene{height:370px}.sconce-float{animation-name:sconce-orbit-mobile}.sconce-contact-shadow{bottom:10px}}
 @keyframes sconce-orbit-mobile{0%,100%{transform:scale(.76) rotateY(-5deg)}50%{transform:scale(.76) rotateY(6deg)}}
 @media(prefers-reduced-motion:reduce){.sconce-scroll-motion,.sconce-float,.sconce-facet:after,.sconce-light-source{animation:none!important}.sconce-scroll-motion,.sconce-float{transform:none!important}}
+
+
+/* Real-time WebGL hero sculpture */
+.sconce-hero-art{min-height:540px}
+.sconce-webgl-scene{width:100%;height:540px;min-height:0;display:block;position:relative;overflow:visible}
+.sconce-webgl-scene canvas{display:block;width:100%;height:100%;outline:0}
+.sconce-hero-art .floating-note{z-index:2}
+@media(max-width:800px){.sconce-hero-art{min-height:440px}.sconce-webgl-scene{height:440px}}
+@media(max-width:600px){.sconce-hero-art{height:390px;min-height:390px}.sconce-webgl-scene{height:390px}}
