@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { MouseEvent } from "react";
 import { Link, NavLink, Route, Routes, useParams } from "react-router-dom";
 import { loadCatalog } from "./catalog";
 import type { StoreCatalog, StoreProduct } from "./types";
@@ -30,10 +31,10 @@ function Header() {
 
 function ProductCard({ product }: { product: StoreProduct }) {
   const [liked, setLiked] = useState(() => {
-    try { return JSON.parse(localStorage.getItem("warehouse-store-favorites") || "[]").includes(product.id); }
+    try { const stored: unknown = JSON.parse(localStorage.getItem("warehouse-store-favorites") || "[]"); return Array.isArray(stored) && stored.includes(product.id); }
     catch { return false; }
   });
-  const toggleFavorite = (event: React.MouseEvent<HTMLButtonElement>) => {
+  const toggleFavorite = (event: MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
     event.stopPropagation();
     const key = "warehouse-store-favorites";
@@ -43,7 +44,7 @@ function ProductCard({ product }: { product: StoreProduct }) {
     try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* Favorites remain usable for this render. */ }
     setLiked(value => !value);
   };
-  const tiltCard = (event: React.MouseEvent<HTMLElement>) => {
+  const tiltCard = (event: MouseEvent<HTMLElement>) => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || window.matchMedia("(pointer: coarse)").matches) return;
     const rect = event.currentTarget.getBoundingClientRect();
     const x = (event.clientX - rect.left) / rect.width - 0.5;
