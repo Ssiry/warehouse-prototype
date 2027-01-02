@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { MouseEvent } from "react";
 import { Link, NavLink, Route, Routes, useParams } from "react-router-dom";
 import { loadCatalog } from "./catalog";
+import SpiralSconce from "./SpiralSconce";
 import type { StoreCatalog, StoreProduct } from "./types";
 
 const emptyCatalog: StoreCatalog = { products: [], categories: [] };
@@ -91,9 +92,9 @@ function HomePage({ catalog, loading }: { catalog: StoreCatalog; loading: boolea
           <div className="hero-actions"><Link className="button button-light" to="/products">Explore the collection <span>↗</span></Link><a className="text-link light-link" href="#about">Get to know us <span>↓</span></a></div>
           <div className="hero-note"><span className="note-line" /> Discover quality. Shop with confidence.</div>
         </div>
-        <div className="hero-art" aria-label="Decorative product showcase">
-          <div className="art-frame"><div className="art-sun" /><div className="art-arch"><div className="art-object object-a" /><div className="art-object object-b" /><div className="art-object object-c" /></div><span className="art-caption">CURATED FOR YOU · EST. WITH CARE</span></div>
-          <div className="floating-note"><span>01 /</span> Explore<br />something new</div>
+        <div className="hero-art sconce-hero-art" aria-label="Animated crystal and brass wall light">
+          <SpiralSconce />
+          <div className="floating-note"><span>01 /</span> Light, shaped<br />with intention</div>
         </div>
       </div>
       <div className="hero-bottom container"><span>THOUGHTFULLY SELECTED</span><span>QUALITY FIRST</span><span>ALWAYS DISCOVERING</span></div>
