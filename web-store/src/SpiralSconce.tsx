@@ -1,39 +1,50 @@
+import type { CSSProperties } from "react";
+
+const crystalFacets = Array.from({ length: 18 }, (_, index) => ({
+  "--rise": `${index * 8 - 68}px`,
+  "--turn": `${index * 20}deg`,
+  "--facet": index,
+}));
+
+function CrystalSpiral({ className }: { className: string }) {
+  return (
+    <div className={`sconce-helix ${className}`}>
+      {crystalFacets.map((facet) => (
+        <span
+          className="sconce-facet"
+          key={facet["--facet"]}
+          style={facet as CSSProperties}
+        >
+          <i />
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export default function SpiralSconce() {
   return (
     <div className="sconce-scene" aria-hidden="true">
-      <div className="sconce-wall-light" />
+      <div className="sconce-atmosphere" />
       <div className="sconce-scroll-motion">
         <div className="sconce-float">
-          <div className="sconce" >
-            <div className="sconce-backplate">
-              <span className="sconce-backplate-rim" />
-              <span className="sconce-backplate-core" />
-              <span className="sconce-screw screw-top" />
-              <span className="sconce-screw screw-bottom" />
+          <div className="sconce-object">
+            <div className="sconce-wall-disc">
+              <span className="disc-lathe" />
+              <span className="disc-fastener fastener-one" />
+              <span className="disc-fastener fastener-two" />
             </div>
-            <div className="sconce-arm" />
-            <div className="sconce-stem">
-              <span />
-            </div>
-            <div className="sconce-crystal crystal-lower">
-              <div className="crystal-ribbon ribbon-lower">
-                <i /><i /><i /><i /><i /><i />
-              </div>
-              <div className="crystal-edge" />
-            </div>
-            <div className="sconce-crystal crystal-upper">
-              <div className="crystal-ribbon ribbon-upper">
-                <i /><i /><i /><i /><i /><i />
-              </div>
-              <div className="crystal-edge" />
-            </div>
-            <div className="sconce-light light-top" />
-            <div className="sconce-light light-middle" />
-            <div className="sconce-light light-bottom" />
+            <div className="sconce-bracket" />
+            <div className="sconce-brass-column"><i /></div>
+            <CrystalSpiral className="helix-back" />
+            <CrystalSpiral className="helix-front" />
+            <div className="sconce-light-source source-one" />
+            <div className="sconce-light-source source-two" />
+            <div className="sconce-light-source source-three" />
           </div>
         </div>
       </div>
-      <span className="sconce-ground-shadow" />
+      <div className="sconce-contact-shadow" />
     </div>
   );
 }
