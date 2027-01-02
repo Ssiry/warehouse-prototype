@@ -87,14 +87,23 @@ export default function SpiralSconce() {
       ));
     }
     const curve = new THREE.CatmullRomCurve3(points);
-    const crystalTube = new THREE.Mesh(
-      new THREE.TubeGeometry(curve, 360, 0.205, 6, false),
+    const ribbonShape = new THREE.Shape();
+    ribbonShape.moveTo(-0.23, -0.075);
+    ribbonShape.lineTo(0.23, -0.075);
+    ribbonShape.lineTo(0.23, 0.075);
+    ribbonShape.lineTo(-0.23, 0.075);
+    ribbonShape.closePath();
+    const crystalRibbon = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(ribbonShape, {
+        steps: 360, bevelEnabled: true, bevelSegments: 3,
+        bevelSize: 0.028, bevelThickness: 0.022, extrudePath: curve,
+      }),
       crystal,
     );
-    sculpture.add(crystalTube);
+    sculpture.add(crystalRibbon);
 
     // Fine warm-metal lines along the two edges make the glass ribbon read as crafted crystal.
-    for (const offset of [-0.145, 0.145]) {
+    for (const offset of [-0.205, 0.205]) {
       const edgePoints = points.map((point, index) => {
         const tangent = curve.getTangent(index / (points.length - 1));
         const side = new THREE.Vector3(0, 1, 0).cross(tangent).normalize();
