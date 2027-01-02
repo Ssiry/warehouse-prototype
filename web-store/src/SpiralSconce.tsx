@@ -1,9 +1,9 @@
 import type { CSSProperties } from "react";
 
-const crystalFacets = Array.from({ length: 18 }, (_, index) => ({
+type CrystalFacetStyle = CSSProperties & {\n  "--rise": string;\n  "--turn": string;\n  "--twist": string;\n  "--delay": string;\n};\n\nconst crystalFacets = Array.from({ length: 18 }, (_, index) => ({
   "--rise": `${index * 8 - 68}px`,
   "--turn": `${index * 20}deg`,
-  "--twist": `${index * 2.2}deg`,
+  "--twist": `${index * 2.2}deg`,\n  "--delay": `${index * -180}ms`,
   "--facet": index,
 }));
 
@@ -14,7 +14,7 @@ function CrystalSpiral({ className }: { className: string }) {
         <span
           className="sconce-facet"
           key={facet["--facet"]}
-          style={facet as CSSProperties}
+          style={facet as CrystalFacetStyle}
         >
           <i />
         </span>
